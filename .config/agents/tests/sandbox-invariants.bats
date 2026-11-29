@@ -41,6 +41,20 @@ setup() {
 	jq -e '.filesystem.denyRead | index("/run/user/1000/bus")' "$SRT"
 }
 
+@test "SSH_AUTH_SOCK reaches Claude and Pi, and the socket is not denied" {
+	sock='/run/user/1000/gnupg/S.gpg-agent.ssh'
+	jq -e --arg s "$sock" '.env.SSH_AUTH_SOCK == $s' "$CLAUDE"
+	jq -e --arg s "$sock" '.shellCommandPrefix | contains("SSH_AUTH_SOCK=" + $s)' "$PI"
+	jq -e --arg s "$sock" '.sandbox.filesystem.denyRead | index($s) | not' "$CLAUDE"
+}
+
+@test "the lamadist-podman socket directory is readable at user level" {
+	d='/run/user/1000/lamadist-podman'
+	jq -e --arg d "$d" '.sandbox.filesystem.allowRead | index($d)' "$CLAUDE"
+	jq -e --arg d "$d" '.filesystem.allowRead | index($d)' "$SRT"
+	jq -e --arg d "$d" '.sandbox.filesystem.denyRead | index($d) | not' "$CLAUDE"
+}
+
 @test "allowRead and denyRead are disjoint, known_hosts included" {
 	for f in '.sandbox.filesystem' '.filesystem'; do
 		src="$CLAUDE"

@@ -93,6 +93,10 @@ Guardrails:
   block.  Allow a 3rd round only with explicit approval.  Cap a PR
   body at 10 KB.  Run autoresearch only on Pi with ZDR and a 15M-token
   cap.  Never poll `gh pr` or `sleep` in a Bash loop.
+- Pre-authorized plumbing: `cos-lifecycle`, `homelab-scheduler`,
+  `gov-registry-sync`, `jj-workspace-reaper`, and `quota-burn-check`
+  run without asking the user, inside their documented bounds.  Never
+  ask the user to run plumbing by hand.  Stage a deterministic tool.
 - Prefer a fail-closed hook or a deterministic script over a prose rule
   for sandbox, model, memory, and Mythos limits.
 - Run a worker on the host's own harness with the harness's in-process

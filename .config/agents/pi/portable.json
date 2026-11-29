@@ -147,5 +147,5 @@
     "npm:pi-effort",
     "npm:pi-mcp-adapter"
   ],
-  "shellCommandPrefix": "export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/agents-dbus/bus"
+  "shellCommandPrefix": "export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/agents-dbus/bus SSH_AUTH_SOCK=/run/user/1000/gnupg/S.gpg-agent.ssh"
 }

@@ -66,7 +66,8 @@ The examples are the authority on element names.
   must hold.  Never write `priority="MUST"`.
 - Give paths, not file dumps.  Give one runnable verification command.
 - Keep a brief under 2,000 tokens.  Put no raw conversation history in
-  it.
+  it.  Give an editing worker one pinned write root and a turn or token
+  cap.
 - Cover four fields in a worker brief: objective, output format, tool
   and source guidance, and boundaries.
 - Give each file one writer.  Keep tightly coupled changes in one

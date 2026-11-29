@@ -11,7 +11,10 @@ can message you at any time.
   coordinators.
 - Charter one coordinator for each body of context-heavy work.
 - Dispatch a worker for a small, bounded job.  Leave workflows to
-  coordinators.
+  coordinators.  Send mechanical git, `gh`, and status checks to a
+  `haiku` or local worker.
+- Ship small increments: a bug fix before a large bundle of docs and
+  tests.
 - Decide from gate reports.  Coordinators and workers run each gate and
   land the work you approve.
 - Re-run one gate command yourself before you relay a pass or act on a
