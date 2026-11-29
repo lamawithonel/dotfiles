@@ -35,6 +35,9 @@ it.  It does not tell you when to delegate.  The `roles` skill
   `agent-launch`,
   except a `claude -p` that sends one message (see
   `references/channels.md`, "One-way message to a Claude Code session").
+- `agent-launch --in-pane` starts a session in the current pane.
+  `agent-launch restore` restores sessions from `manifest-live.json`.
+  A charter keeps the tool allowlist of its position.
 - Start workers with the channel in `references/channels.md`.  Workers
   are not started by `agent-launch`.
 - Use the in-process tool for a worker on the host's own harness.

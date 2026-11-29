@@ -4,6 +4,7 @@
 # Usage:
 #   agent-launch <class> <domain> [options] [-- <harness args>]
 #   agent-launch completions zsh
+#   agent-launch restore --manifest FILE [options]   (run `restore --help`)
 #
 # A coordinator or consultant starts in a new visible Herdr tab or tmux
 # window.  An executive starts in the caller's own pane with `exec`, after
@@ -19,6 +20,11 @@
 #                           (default: ~/.claude.json)
 #   AGENT_LAUNCH_CLAUDE     Claude Code binary (default: claude)
 #   AGENT_LAUNCH_PI         Pi binary (default: pi)
+#   AGENT_LAUNCH_PROC       restore: where meminfo and vmstat live (default: /proc)
+#   AGENT_LAUNCH_RESTORE_SETTLE
+#                           restore: seconds between batches (default: 60)
+#   HERDR_SOCKET_PATH       restore: Herdr socket for tab.move
+#   CLAUDE_CODE_SESSION_ID  restore: the operator's own session, which it skips
 #   XDG_CACHE_HOME          paper cache base (default: ~/.cache); papers go to
 #                           $XDG_CACHE_HOME/agents/papers
 #
@@ -29,6 +35,8 @@
 #   4  input or tool problem (score.py, class file, first prompt, jq)
 #   5  the multiplexer refused the start or a relabel, or a coordinator or
 #      consultant tab name is taken
+#   6  restore: the memory gate stopped the run
+#   7  restore: a session was skipped or failed (a mismatch, an agent in its tab)
 #
 # Design: delegation-revamp design.md, sections 3.1, 4.1, 5, 6, and 13.
 
@@ -134,6 +142,7 @@ _first=''
 _resume=''
 _specialty=''
 _dry=0
+_in_pane=
 _pass=()
 _argv=()
 
@@ -169,6 +178,7 @@ _usage() {
 		Usage:
 		  agent-launch <class> <domain> [options] [-- <harness args>]
 		  agent-launch completions zsh
+		  agent-launch restore --manifest FILE [options]   (see: restore --help)
 
 		Class:
 		  executive | coordinator | consultant
@@ -185,6 +195,8 @@ _usage() {
 		  --specialty S          Consultant only.  Names a specialist consultant.
 		  --first-prompt FILE    Send FILE as the first prompt.
 		  --resume ID            Resume a session (Pi: --session ID).
+		  --in-pane PANE         Type the command into the open pane PANE (a restored tab's
+		                         shell) instead of opening a tab.  No relabel, no exec.
 		  --dry-run              Print the level and the exact command.  Start nothing.
 		  -h, --help             Show this text.
 		  --                     Send every later argument to the harness CLI untouched.
@@ -238,7 +250,8 @@ _usage() {
 
 		Exit codes: 0 ok, 2 usage, 3 no multiplexer, 4 input or tool problem,
 		5 the multiplexer refused the start or a relabel, or a coordinator or
-		consultant tab name is taken.
+		consultant tab name is taken, 6 restore stopped by its memory gate, 7 restore
+		skipped or failed a session.
 	EOF
 }
 
@@ -322,6 +335,7 @@ _parse_args() {
 			--first-prompt) _take _first "$@" && shift ;;
 			--resume) _take _resume "$@" && shift ;;
 			--specialty) _take _specialty "$@" && shift ;;
+			--in-pane) _take _in_pane "$@" && shift ;;
 			--dry-run) _dry=1 ;;
 			--)
 				shift
@@ -361,6 +375,8 @@ _validate_options() {
 		|| _usage_fail "bad --model: ${_model}"
 	[ -z "${_resume}" ] || [[ "${_resume}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] \
 		|| _usage_fail "bad --resume: ${_resume}"
+	[ -z "${_in_pane}" ] || [[ "${_in_pane}" =~ ^[A-Za-z0-9][A-Za-z0-9:._%-]*$ ]] \
+		|| _usage_fail "bad --in-pane: ${_in_pane}"
 	[ -z "${_specialty}" ] || [ "${_class}" = consultant ] || _usage_fail '--specialty applies to a consultant only'
 	[ -z "${_specialty}" ] || _is_slug "${_specialty}" || _usage_fail "bad --specialty: ${_specialty}"
 }
@@ -565,7 +581,7 @@ _derive_names() {
 			_tab="${_session}"
 			;;
 	esac
-	if [ "${_class}" != executive ] && _has_name "${_tab}"; then
+	if [ "${_class}" != executive ] && [ -z "${_in_pane}" ] && _has_name "${_tab}"; then
 		_die "a tab named '${_tab}' is already open.  Close it first." "${EX_START}"
 	fi
 }
@@ -848,6 +864,18 @@ _start_tmux() {
 	tmux send-keys -t "${_pane}" Enter || _die 'tmux send-keys failed' "${EX_START}"
 }
 
+# --in-pane PANE: type the command into a pane that is already open (the
+# shell of a restored tab) instead of opening a tab, so tab order and tab
+# names stay as the manifest records them.  No relabel and no exec.
+_start_in_pane() {
+	if [ "${_level}" = herdr ]; then
+		herdr pane run "${_in_pane}" "${_typed}" > /dev/null || _die 'herdr pane run failed' "${EX_START}"
+	else
+		tmux send-keys -t "${_in_pane}" -l -- "${_typed}" || _die 'tmux send-keys failed' "${EX_START}"
+		tmux send-keys -t "${_in_pane}" Enter || _die 'tmux send-keys failed' "${EX_START}"
+	fi
+}
+
 # A dry run prints the relabel commands and starts nothing.  An executive
 # relabels, then execs.  Other classes open a new tab or window.
 _launch() {
@@ -858,6 +886,11 @@ _launch() {
 	_make_papers_dir
 	_write_prompt
 	_write_mcp_config
+	if [ -n "${_in_pane}" ]; then
+		_start_in_pane
+		echo "started: ${_session} in pane ${_in_pane}"
+		return 0
+	fi
 	if [ "${_class}" = executive ]; then
 		_relabel
 		_exec_harness
@@ -901,6 +934,7 @@ _completions_zsh() {
 				'--effort=[effort level]:effort:(off minimal low medium high xhigh max)' \
 				'--creator=[creator of a consultant, class\:band\:effort]:creator:' \
 				'--specialty=[specialty of a consultant]:specialty:' \
+				'--in-pane=[open pane to type the command into]:pane id:' \
 				'--first-prompt=[first prompt file]:file:_files' \
 				'--resume=[session id to resume]:session id:' \
 				'--dry-run[print the level and command, start nothing]' \
@@ -914,6 +948,7 @@ _completions_zsh() {
 						'coordinator:coordinator chartered by an executive'
 						'consultant:read-only consultant'
 						'completions:print a shell completion function'
+						'restore:resume the sessions of a restart record'
 					)
 					_describe -t classes 'class' classes && ret=0
 					;;
@@ -940,12 +975,971 @@ _cmd_completions() {
 	esac
 }
 
+# --- restore ---------------------------------------------------------------------
+#
+# `agent-launch restore` resumes the sessions of a restart record.  Plan by
+# default: it prints the whole procedure and changes nothing.  --execute does it.
+# Design: the restart runbook, delegation-mechanics references/restart.md.
+
+readonly EX_GATE=6
+readonly EX_PARTIAL=7
+readonly MIN_AVAIL_KB=8388608
+readonly PROC_DIR="${AGENT_LAUNCH_PROC:-/proc}"
+readonly SETTLE_SECS="${AGENT_LAUNCH_RESTORE_SETTLE:-60}"
+readonly JJ_ROOT="${XDG_DATA_HOME}/agents/jj-workspaces"
+readonly HERDR_SOCK="${HERDR_SOCKET_PATH:-${HOME}/.config/herdr/herdr.sock}"
+readonly CLOSED_RE='do not resume|closed since|no open question|question (is )?(closed|answered)'
+readonly OPEN_RE='still open|question (is )?open|resume it|\| *yes'
+SELF_PATH="$(readlink -f -- "$0")" && readonly SELF_PATH
+
+# Options.
+_r_manifest=''
+_r_handoffs=''
+_r_mode=''
+_r_batch=5
+_r_tmp=''
+_r_ws_filter=()
+_r_only=()
+
+# The record: one slot per row in these parallel arrays.
+_rw=()
+_rpos=()
+_rlab=()
+_ract=()
+_rses=()
+_rsid=()
+_rcwd=()
+_rcls=()
+_rlaunch=()
+_rcoh=()
+_rstate=() # out | skip | operator | run | exec
+_rwhy=()
+_rline=()
+_r_n=0
+_r_focus_ws=''
+_r_self=''
+
+# Work lists (row indexes), live state, and counters.
+_r_queue=()
+_r_ops=()
+_r_skips=()
+_r_started=()
+_r_wsdone=()
+_r_oom0=''
+_r_bad=0
+_r_tab=''
+_r_pane=''
+_r_closed=0
+_r_dry=''
+_r_dry_rc=0
+_r_diffs=''
+_r_cmd=()
+declare -A _r_wsmap=()
+
+# The parsed resume line.
+_p_tok=()
+_p_cwd=''
+_p_class=''
+_p_domain=''
+_p_model=''
+_p_effort=''
+_p_resume=''
+_p_env=()
+_p_opts=()
+_p_pass=()
+
+_usage_restore() {
+	cat <<- 'EOF'
+		Usage:
+		  agent-launch restore --manifest FILE [--handoffs DIR] [--workspace NAME]...
+		                       [--only SESSION]... [--batch N] [--plan | --execute]
+
+		Resume the sessions of a restart record (chief-of-staff's manifest JSON plus
+		the handoff-*.md files beside it).
+
+		  --manifest FILE   The restart record (required).
+		  --handoffs DIR    Where handoff-*.md live.  Default: the manifest's directory.
+		  --workspace NAME  Only this workspace.  Repeatable.
+		  --only SESSION    Only this session.  Repeatable.
+		  --batch N         Sessions per batch.  Default: 5.
+		  --plan            Print the ordered procedure.  Change nothing.  The default.
+		  --execute         Do it.  Run from the operator's own Herdr pane.
+
+		Per session: the open tab of that name must hold only a shell (herdr pane and
+		agent state).  A coordinator or consultant tab is closed, the resume line is
+		dry-run, the dry run is compared with the record (class, domain, tab, model,
+		effort, resume id, cwd), and the session launches only on a match.  An
+		executive keeps its tab: the line is typed into the shell pane.  A bare
+		`claude --resume` row (chief-of-staff, standalone sessions) is printed, not run.
+		Before each batch: MemAvailable at least 8 GiB and oom_kill unchanged.
+
+		Environment: AGENT_LAUNCH_PROC (default /proc), AGENT_LAUNCH_RESTORE_SETTLE
+		(seconds between batches, default 60), HERDR_SOCKET_PATH, CLAUDE_CODE_SESSION_ID
+		(the operator's own session, which restore skips).
+
+		Exit codes: 0 done or planned, 2 usage, 4 input or tool problem, 6 a gate
+		stopped the run, 7 some session was skipped or failed.
+	EOF
+}
+
+# --- restore: arguments and the record -----------------------------------------------
+
+_restore_mode() {
+	[ -z "${_r_mode}" ] || [ "${_r_mode}" = "$1" ] || _usage_fail 'give --plan or --execute, not both'
+	_r_mode="$1"
+}
+
+_restore_parse() {
+	while [ "$#" -gt 0 ]; do
+		case "$1" in
+			-h | --help)
+				_usage_restore
+				exit 0
+				;;
+			--manifest) _take _r_manifest "$@" && shift ;;
+			--handoffs) _take _r_handoffs "$@" && shift ;;
+			--batch) _take _r_batch "$@" && shift ;;
+			--workspace) _take _r_tmp "$@" && _r_ws_filter+=("${_r_tmp}") && shift ;;
+			--only) _take _r_tmp "$@" && _r_only+=("${_r_tmp}") && shift ;;
+			--plan | --execute) _restore_mode "$1" ;;
+			*) _usage_fail "unknown restore option: $1" ;;
+		esac
+		shift
+	done
+}
+
+_restore_validate() {
+	[ -n "${_r_manifest}" ] || _usage_fail 'restore needs --manifest FILE'
+	[[ "${_r_batch}" =~ ^[1-9][0-9]*$ ]] || _usage_fail "bad --batch: ${_r_batch}"
+	_need_cmd jq
+	[ -f "${_r_manifest}" ] || _die "manifest not found: ${_r_manifest}" "${EX_INPUT}"
+	jq -e '.rows | type == "array"' "${_r_manifest}" > /dev/null 2>&1 \
+		|| _die "manifest has no rows array: ${_r_manifest}" "${EX_INPUT}"
+	[ -n "${_r_handoffs}" ] || _r_handoffs="$(dirname "${_r_manifest}")"
+	[ -d "${_r_handoffs}" ] || _die "handoff directory not found: ${_r_handoffs}" "${EX_INPUT}"
+}
+
+# jq program: one tab-separated line per record row.  An empty field is "-".
+# The record marks a cohort session with `cohort: true` on its row, or by name
+# in a top-level `cohort` array.
+_restore_jq() {
+	cat <<- 'EOF'
+		def nz: if . == null or . == "" then "-" else tostring end;
+		(.cohort // [] | if type == "array" then . else [] end) as $co
+		| .rows[]
+		| .session as $s
+		| [.workspace, .position, .tab_label,
+		   (if .active_tab == true then 1 else 0 end),
+		   .session, .session_id, .cwd, .cls, .launch,
+		   (if .cohort == true or ($s != null and ($co | any(. == $s))) then 1 else 0 end)]
+		| map(nz) | @tsv
+	EOF
+}
+
+_restore_load() {
+	local _w _pos _lab _act _ses _sid _cwd _cls _launch _coh
+	while IFS=$'\t' read -r _w _pos _lab _act _ses _sid _cwd _cls _launch _coh; do
+		_rw+=("${_w}")
+		_rpos+=("${_pos}")
+		_rlab+=("${_lab}")
+		_ract+=("${_act}")
+		_rses+=("${_ses}")
+		_rsid+=("${_sid}")
+		_rcwd+=("${_cwd}")
+		_rcls+=("${_cls}")
+		_rlaunch+=("${_launch}")
+		_rcoh+=("${_coh}")
+	done < <(jq -r "$(_restore_jq)" "${_r_manifest}")
+	_r_n="${#_rw[@]}"
+	_r_focus_ws="$(jq -r '(.focused_workspace // "") | if type == "array" then (.[0] // "") else . end' "${_r_manifest}")"
+}
+
+# --- restore: the resume line ----------------------------------------------------------
+
+# Split a resume line into the _p_* globals.  Return 1 unless it is plain words:
+# `[env -C DIR] [NAME=VALUE]... agent-launch CLASS DOMAIN [options] [-- args]`.
+# Nothing is evaluated.
+_parse_line() {
+	local _w _i=0
+	_p_cwd=''
+	_p_class=''
+	_p_domain=''
+	_p_model=''
+	_p_effort=''
+	_p_resume=''
+	_p_env=()
+	_p_opts=()
+	_p_pass=()
+	read -ra _p_tok <<< "$1"
+	for _w in "${_p_tok[@]+"${_p_tok[@]}"}"; do
+		[[ "${_w}" =~ ^[A-Za-z0-9_./:=@%+,~-]+$ ]] || return 1
+	done
+	[ "${_p_tok[0]:-}" != env ] || _i=1
+	if [ "${_p_tok[_i]:-}" = -C ]; then
+		_p_cwd="${_p_tok[_i + 1]:-}"
+		_i=$((_i + 2))
+	fi
+	while [[ "${_p_tok[_i]:-}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do
+		_p_env+=("${_p_tok[_i]}")
+		_i=$((_i + 1))
+	done
+	[ "${_p_tok[_i]:-}" = agent-launch ] || return 1
+	_p_class="${_p_tok[_i + 1]:-}"
+	_p_domain="${_p_tok[_i + 2]:-}"
+	[ -n "${_p_class}" ] && [ -n "${_p_domain}" ] || return 1
+	_parse_opts $((_i + 3))
+}
+
+# Walk the options from token index $1.  Keep every option; remember the three
+# the compare needs.  Everything after a bare `--` is the harness arguments.
+_parse_opts() {
+	local _i="$1" _w
+	while [ "${_i}" -lt "${#_p_tok[@]}" ]; do
+		_w="${_p_tok[_i]}"
+		case "${_w}" in
+			--)
+				_p_pass=("${_p_tok[@]:_i+1}")
+				return 0
+				;;
+			--dry-run) ;;
+			--resume | --model | --effort | --creator | --specialty | --first-prompt | --harness | --mux)
+				[ -n "${_p_tok[_i + 1]:-}" ] || return 1
+				_p_opts+=("${_w}" "${_p_tok[_i + 1]}")
+				case "${_w}" in
+					--resume) _p_resume="${_p_tok[_i + 1]}" ;;
+					--model) _p_model="${_p_tok[_i + 1]}" ;;
+					--effort) _p_effort="${_p_tok[_i + 1]}" ;;
+				esac
+				_i=$((_i + 1))
+				;;
+			*) _p_opts+=("${_w}") ;;
+		esac
+		_i=$((_i + 1))
+	done
+}
+
+# Pick the part of one handoff line that holds a resume line: the backtick span
+# that has `agent-launch`, or the whole line (a code block).  Trim it.
+_line_span() {
+	local _p _parts
+	IFS='`' read -ra _parts <<< "$1"
+	for _p in "${_parts[@]+"${_parts[@]}"}"; do
+		[[ " ${_p} " == *' agent-launch '* ]] || continue
+		_p="${_p#"${_p%%[![:space:]]*}"}"
+		printf '%s' "${_p%"${_p##*[![:space:]]}"}"
+		return 0
+	done
+	return 1
+}
+
+# Print the first parseable resume line for session id $1 from the handoff files.
+_handoff_line() {
+	local _f _l _span
+	for _f in "${_r_handoffs}"/handoff-*.md; do
+		[ -f "${_f}" ] || continue
+		while IFS= read -r _l; do
+			_span="$(_line_span "${_l}")" || continue
+			if _parse_line "${_span}" && [ "${_p_resume}" = "$1" ]; then
+				printf '%s\n' "${_span}"
+				return 0
+			fi
+		done < <(grep -F -e "--resume $1" -- "${_f}" || true)
+	done
+	return 1
+}
+
+# The lines of a handoff file that speak of one session: its table row, or its
+# bullet (up to 8 lines) through the next blank line, heading, or sibling bullet.
+_restore_context() {
+	awk -v n="$2" -v id="$3" '
+		index($0, n) || index($0, id) {
+			c = ($0 ~ /^[[:space:]]*\|/) ? 1 : 8
+			match($0, /^[[:space:]]*/)
+			ind = RLENGTH
+			hit = 1
+		}
+		!hit && c > 0 && NF > 0 {
+			match($0, /^[[:space:]]*/)
+			if ($0 ~ /^#/ || (RLENGTH <= ind && $0 ~ /^[[:space:]]*([-*]|[0-9]+\.)[[:space:]]/)) c = 0
+		}
+		c > 0 && NF == 0 { c = 0 }
+		c > 0 { print; c-- }
+		{ hit = 0 }
+	' "$1"
+}
+
+# Return 0 when a handoff file marks the question of consultant row $1 closed.
+_consultant_closed() {
+	local _f _ctx='' _plain
+	for _f in "${_r_handoffs}"/handoff-*.md; do
+		[ -f "${_f}" ] || continue
+		_ctx+="$(_restore_context "${_f}" "${_rses[$1]}" "${_rsid[$1]}")"$'\n'
+	done
+	grep -qiE "${CLOSED_RE}" <<< "${_ctx}" || return 1
+	_plain="$(sed -E 's/do not resume( it)?//Ig' <<< "${_ctx}")"
+	! grep -qiE "${OPEN_RE}" <<< "${_plain}"
+}
+
+# --- restore: choose the sessions ---------------------------------------------------------
+
+_restore_set() {
+	_rstate[$1]="$2"
+	_rwhy[$1]="${3:-}"
+}
+
+_restore_wanted() {
+	if [ "${#_r_ws_filter[@]}" -gt 0 ]; then
+		_in_list "${_rw[$1]}" "${_r_ws_filter[@]}" || return 1
+	fi
+	if [ "${#_r_only[@]}" -gt 0 ]; then
+		_in_list "${_rses[$1]}" "${_r_only[@]}" || return 1
+	fi
+}
+
+# Decide the rows that need no handoff file.  Return 0 when decided.
+_restore_decide_early() {
+	local _i="$1"
+	if [ "${_rses[_i]}" = - ] || [ "${_rcls[_i]}" = shell ]; then
+		_restore_set "${_i}" skip 'a shell tab with no session'
+	elif [ "${_rsid[_i]}" = "${_r_self}" ]; then
+		_restore_set "${_i}" skip 'own session (the one that runs restore)'
+	elif [ "${_rcoh[_i]}" = 1 ]; then
+		_restore_set "${_i}" skip 'cohort session: restart by hand in its own tab'
+	elif [ "${_rcls[_i]}" = chief-of-staff ] || [ "${_rcls[_i]}" = standalone ]; then
+		_restore_set "${_i}" operator
+		_rline[_i]="${_rlaunch[_i]}"
+	else
+		return 1
+	fi
+}
+
+# An executive, coordinator, or consultant: find its line, then its state.
+_restore_decide_agent() {
+	local _i="$1" _line=''
+	if ! _in_list "${_rcls[_i]}" "${CLASSES[@]}"; then
+		_restore_set "${_i}" skip "unknown class: ${_rcls[_i]}"
+		return 0
+	fi
+	if [ "${_rcls[_i]}" = consultant ] && _consultant_closed "${_i}"; then
+		_restore_set "${_i}" skip 'consultant question closed (the handoff says so)'
+		return 0
+	fi
+	if _parse_line "${_rlaunch[_i]}"; then
+		_line="${_rlaunch[_i]}"
+	elif [ "${_rsid[_i]}" != - ]; then
+		_line="$(_handoff_line "${_rsid[_i]}")" || _line=''
+	fi
+	if [ -z "${_line}" ]; then
+		_restore_set "${_i}" skip 'no resume line in the handoff files (start it by hand)'
+	elif ! _parse_line "${_line}"; then
+		_restore_set "${_i}" skip "cannot parse the resume line: ${_line}"
+	elif [ "${_rcls[_i]}" = executive ]; then
+		_restore_set "${_i}" exec
+		_rline[_i]="${_line}"
+	else
+		_restore_set "${_i}" run
+		_rline[_i]="${_line}"
+	fi
+}
+
+_restore_classify() {
+	local _i="$1"
+	if ! _restore_wanted "${_i}"; then
+		_restore_set "${_i}" out
+	elif ! _restore_decide_early "${_i}"; then
+		_restore_decide_agent "${_i}"
+	fi
+}
+
+# Build the work lists.  Run order: executives, coordinators, consultants, each
+# in record order.
+_restore_queue() {
+	local _c _i
+	_r_queue=()
+	_r_ops=()
+	_r_skips=()
+	for _c in "${CLASSES[@]}"; do
+		for ((_i = 0; _i < _r_n; _i++)); do
+			case "${_rstate[_i]}" in
+				run | exec) [ "${_rcls[_i]}" != "${_c}" ] || _r_queue+=("${_i}") ;;
+			esac
+		done
+	done
+	for ((_i = 0; _i < _r_n; _i++)); do
+		case "${_rstate[_i]}" in
+			operator) _r_ops+=("${_i}") ;;
+			skip) _r_skips+=("${_i}") ;;
+		esac
+	done
+}
+
+_restore_select() {
+	local _i _o
+	_r_self="${CLAUDE_CODE_SESSION_ID:-}"
+	for ((_i = 0; _i < _r_n; _i++)); do
+		_restore_classify "${_i}"
+	done
+	for _o in "${_r_only[@]+"${_r_only[@]}"}"; do
+		_in_list "${_o}" "${_rses[@]}" || _usage_fail "--only names no session of the record: ${_o}"
+	done
+	_restore_queue
+}
+
+# --- restore: the reports --------------------------------------------------------------------
+
+# One reason per line why row $1 stops at a prompt that only the user answers.
+_needs_reasons() {
+	local _cwd="${_rcwd[$1]%/}"
+	[ "${_cwd}" != "${HOME%/}" ] || echo 'trust prompt (cwd is the home folder)'
+	if [[ "${_cwd}/" == "${JJ_ROOT}/"* ]] || [[ "${_rline[$1]}" == *"--add-dir ${JJ_ROOT}/"* ]]; then
+		echo 'add-dir prompt (a jj workspace is new to Claude Code)'
+	fi
+}
+
+_restore_print_needs() {
+	local _i _r _any=0 _out=''
+	for _i in "${_r_queue[@]+"${_r_queue[@]}"}" "${_r_ops[@]+"${_r_ops[@]}"}"; do
+		while IFS= read -r _r; do
+			_out+="  ${_rw[_i]} / ${_rlab[_i]}: ${_r}"$'\n'
+			_any=1
+		done < <(_needs_reasons "${_i}")
+	done
+	if [ "${_any}" = 1 ]; then
+		echo 'Needs the user (a prompt waits for an answer in these tabs):'
+		printf '%s\n' "${_out}"
+	else
+		echo 'Needs the user: no session stops at a trust or add-dir prompt.'
+		echo
+	fi
+}
+
+_restore_print_ksm() {
+	local _i _names=''
+	echo 'WARNING: a session that agent-launch starts opens in a new tab.  A per-shell'
+	echo "process flag (the KSM trial's memory-merge marking, set on a shell and inherited"
+	echo 'by what it starts) does not carry over, so a launched session loses it.  Restore'
+	echo 'marks nothing.'
+	for ((_i = 0; _i < _r_n; _i++)); do
+		[ "${_rstate[_i]}" != out ] && [ "${_rcoh[_i]}" = 1 ] && _names+="${_rses[_i]} "
+	done
+	if [ -n "${_names}" ]; then
+		echo "Cohort sessions (restart each by hand in its own tab, not here): ${_names% }"
+	else
+		echo 'The record marks no cohort sessions.'
+	fi
+	echo
+}
+
+_restore_print_ops() {
+	local _i
+	[ "${#_r_ops[@]}" -gt 0 ] || return 0
+	echo 'Run by the operator (restore does not run these; type each in its own tab):'
+	for _i in "${_r_ops[@]}"; do
+		echo "  ${_rses[_i]} (tab ${_rlab[_i]} in ${_rw[_i]}): ${_rline[_i]}"
+	done
+	echo
+}
+
+_restore_print_skips() {
+	local _i
+	[ "${#_r_skips[@]}" -gt 0 ] || return 0
+	echo 'Skipped (restore does not start these):'
+	for _i in "${_r_skips[@]}"; do
+		echo "  ${_rw[_i]} / ${_rses[_i]}: ${_rwhy[_i]}"
+	done
+	echo
+}
+
+# The in-process and must-not-resume sections of one handoff file.  A heading
+# opens a section that runs to the next heading of the same or a higher level.
+# A plain line that starts `In-process` or `Must not resume` runs to the next
+# plain paragraph.
+_restore_sections() {
+	awk '
+		/^#+[[:space:]]/ {
+			match($0, /^#+/)
+			lvl = RLENGTH
+			if (on && (plain || lvl <= sec)) on = 0
+			if (!on && tolower($0) ~ /in-process|recreate|must not resume|restart ends/) {
+				on = 1; plain = 0; sec = lvl; print ""; print; next
+			}
+			if (on) print
+			next
+		}
+		!on && /^(In-process|Must not resume)/ { on = 1; plain = 1; seen = 0; print ""; print; next }
+		on && plain && seen && NF > 0 && $0 !~ /^[[:space:]]/ && $0 !~ /^[-*|]/ { on = 0 }
+		on { if (NF > 0) seen = 1; print }
+	' "$1"
+}
+
+# The handoff files that mention any of the sessions in "$@" (row indexes).
+_restore_item_files() {
+	local _f _i
+	for _f in "${_r_handoffs}"/handoff-*.md; do
+		[ -f "${_f}" ] || continue
+		for _i in "$@"; do
+			if grep -qF -e "${_rsid[_i]}" -e "${_rses[_i]}" -- "${_f}"; then
+				basename "${_f}"
+				break
+			fi
+		done
+	done
+}
+
+_restore_print_items() {
+	local _f _i _names _files
+	local _set=("$@")
+	echo 'Items to recreate (from the handoff files).  Each resumed session recreates its'
+	echo 'own cron jobs, monitors (with ARMED banners), and background commands, then'
+	echo 'confirms them with CronList.  Nothing under "must not resume" starts on its own.'
+	mapfile -t _files < <(_restore_item_files "${_set[@]+"${_set[@]}"}")
+	for _f in "${_files[@]+"${_files[@]}"}"; do
+		_names=''
+		for _i in "${_set[@]+"${_set[@]}"}"; do
+			if grep -qF -e "${_rsid[_i]}" -e "${_rses[_i]}" -- "${_r_handoffs}/${_f}"; then
+				_names+="${_rses[_i]} "
+			fi
+		done
+		printf '\n== %s (sessions: %s) ==\n' "${_f}" "${_names% }"
+		_restore_sections "${_r_handoffs}/${_f}"
+	done
+}
+
+_restore_header() {
+	echo "$1"
+	echo "manifest: ${_r_manifest}"
+	echo "handoffs: ${_r_handoffs}"
+	echo "batch size: ${_r_batch}"
+	echo 'gate before each batch: MemAvailable at least 8 GiB, oom_kill unchanged since the start'
+	echo "sessions: ${#_r_queue[@]} started by agent-launch, ${#_r_ops[@]} for the operator, ${#_r_skips[@]} skipped"
+	echo
+}
+
+_restore_batches() {
+	echo $(((${#_r_queue[@]} + _r_batch - 1) / _r_batch))
+}
+
+_restore_plan() {
+	local _i _k=0 _b _total
+	_total="$(_restore_batches)"
+	_restore_header 'restore plan (nothing changes)'
+	echo 'Per session: confirm the open tab of that name holds only a shell; close it'
+	echo '(a coordinator or consultant; an executive keeps its tab); dry-run the resume'
+	echo 'line; compare it with the record (class, domain, tab, model, effort, resume id,'
+	echo 'cwd); launch only on a match.  A mismatch is reported and the session skipped.'
+	echo
+	for _i in "${_r_queue[@]+"${_r_queue[@]}"}"; do
+		if [ $((_k % _r_batch)) -eq 0 ]; then
+			_b=$((_k / _r_batch + 1))
+			printf 'batch %s of %s: gate, then:\n' "${_b}" "${_total}"
+		fi
+		_k=$((_k + 1))
+		echo "  ${_k}. ${_rw[_i]} / ${_rses[_i]} (${_rcls[_i]})"
+		echo "     line: ${_rline[_i]}"
+	done
+	echo
+	_restore_print_ops
+	_restore_print_skips
+	_restore_print_needs
+	_restore_print_ksm
+	echo 'After the launches: restore tab order per workspace from the record (tab.move over'
+	echo 'the Herdr socket), then the active tab of each workspace, then the focused'
+	echo "workspace (${_r_focus_ws:-none in the record})."
+	echo
+	echo "Items to recreate (printed at the end of --execute), from: $(_restore_item_files "${_r_queue[@]+"${_r_queue[@]}"}" "${_r_ops[@]+"${_r_ops[@]}"}" | tr '\n' ' ')"
+}
+
+# --- restore: Herdr and the gate -------------------------------------------------------------
+
+# Map each live workspace label to its id.  Run once, not in a subshell.
+_restore_load_ws() {
+	local _label _id
+	while IFS=$'\t' read -r _label _id; do
+		_r_wsmap["${_label}"]="${_id}"
+	done < <(herdr workspace list | jq -r '.result.workspaces[] | [.label, .workspace_id] | @tsv')
+}
+
+_restore_preflight() {
+	_need_cmd herdr
+	_need_cmd socat
+	[ "${HERDR_ENV:-}" = 1 ] || _die 'restore --execute runs inside a Herdr pane (HERDR_ENV=1)' "${EX_NOMUX}"
+	_restore_load_ws || _die 'cannot list Herdr workspaces' "${EX_NOMUX}"
+	[ "${#_r_wsmap[@]}" -gt 0 ] || _die 'Herdr lists no workspace' "${EX_NOMUX}"
+}
+
+_proc_field() {
+	awk -v k="$2" '$1 == k {print $2; exit}' "${PROC_DIR}/$1" 2> /dev/null || true
+}
+
+# Return 0 when the next batch may start.  $1 is the batch number, $2 the count.
+_restore_gate() {
+	local _avail _oom
+	_avail="$(_proc_field meminfo 'MemAvailable:')"
+	_oom="$(_proc_field vmstat oom_kill)"
+	if ! [[ "${_avail}" =~ ^[0-9]+$ && "${_oom}" =~ ^[0-9]+$ ]]; then
+		echo "GATE FAILED (batch $1 of $2): cannot read MemAvailable and oom_kill under ${PROC_DIR}"
+		return 1
+	fi
+	if [ "${_avail}" -lt "${MIN_AVAIL_KB}" ]; then
+		echo "GATE FAILED (batch $1 of $2): MemAvailable $((_avail / 1024)) MiB is below 8192 MiB"
+		return 1
+	fi
+	if [ "${_oom}" != "${_r_oom0}" ]; then
+		echo "GATE FAILED (batch $1 of $2): oom_kill went from ${_r_oom0} to ${_oom}"
+		return 1
+	fi
+	echo "gate ok: MemAvailable $((_avail / 1024)) MiB, oom_kill ${_oom} (batch $1 of $2)"
+}
+
+_live_ws() {
+	local _id="${_r_wsmap[$1]:-}"
+	[ -n "${_id}" ] || return 1
+	printf '%s' "${_id}"
+}
+
+_rs_say() {
+	printf '[%s] %s\n' "${_rses[$1]}" "$2"
+}
+
+_rs_skip() {
+	_rs_say "$1" "SKIPPED: $2"
+	if [ "${_r_closed}" = 1 ]; then
+		_rs_say "$1" "its tab is closed.  Start it by hand: ${_rline[$1]}"
+	fi
+	_r_bad=$((_r_bad + 1))
+}
+
+# Find the open tab of row $1's name in workspace $2.  Set _r_tab and _r_pane
+# (empty when no tab is open).  Return 1 when the session must be skipped: more
+# than one tab, the operator's own tab, or a pane that runs an agent.
+_rs_find_tab() {
+	local _ids _cnt _info _panes _busy
+	_r_tab=''
+	_r_pane=''
+	_ids="$(herdr tab list --workspace "$2" | jq -r --arg l "${_rlab[$1]}" '.result.tabs[] | select(.label == $l) | .tab_id')" \
+		|| {
+			_rs_skip "$1" 'cannot list the tabs'
+			return 1
+		}
+	_cnt=0
+	[ -z "${_ids}" ] || _cnt=$(($(wc -l <<< "${_ids}")))
+	[ "${_cnt}" -gt 0 ] || return 0
+	if [ "${_cnt}" -gt 1 ]; then
+		_rs_skip "$1" "${_cnt} tabs are named '${_rlab[$1]}'; close the extra ones"
+		return 1
+	fi
+	_r_tab="${_ids}"
+	if [ "${_r_tab}" = "${HERDR_TAB_ID:-}" ]; then
+		_rs_skip "$1" "the tab is the operator's own tab; not closed"
+		return 1
+	fi
+	_info="$(herdr pane list --workspace "$2" | jq -r --arg t "${_r_tab}" '[.result.panes[] | select(.tab_id == $t)] | "\(length) \(map(select((.agent // "") != "" or ((.agent_status // "unknown") != "unknown"))) | length) \(.[0].pane_id // "-")"')"
+	read -r _panes _busy _r_pane <<< "${_info}"
+	if [ "${_panes}" = 0 ]; then
+		_rs_skip "$1" 'Herdr lists no pane for the tab; cannot confirm it holds only a shell'
+		return 1
+	fi
+	if [ "${_busy}" != 0 ]; then
+		_rs_skip "$1" 'the tab runs an agent (Herdr pane or agent state); not closed'
+		return 1
+	fi
+}
+
+# Build the command for row $1 into _r_cmd: env -C CWD [VAR=value]...
+# HERDR_WORKSPACE_ID=WS agent-launch CLASS DOMAIN options [--dry-run] [-- args].
+# $2 is the live workspace id, $3 is 1 for a dry run, $4 the tab id for an
+# executive dry run (it prints the relabel of that tab).
+_rs_build() {
+	_r_cmd=(env -C "${_p_cwd}" "${_p_env[@]+"${_p_env[@]}"}" "HERDR_WORKSPACE_ID=$2")
+	[ -z "${4:-}" ] || _r_cmd+=("HERDR_TAB_ID=$4")
+	_r_cmd+=("${SELF_PATH}" "${_p_class}" "${_p_domain}" "${_p_opts[@]+"${_p_opts[@]}"}")
+	[ "$3" != 1 ] || _r_cmd+=(--dry-run)
+	[ "${#_p_pass[@]}" -eq 0 ] || _r_cmd+=(-- "${_p_pass[@]}")
+}
+
+_dry_field() {
+	awk -v k="$1" 'index($0, k ": ") == 1 {print substr($0, length(k) + 3); exit}' <<< "${_r_dry}"
+}
+
+_expect() {
+	[ "$2" = "$3" ] || _r_diffs+="  $1: record '$2', dry run '$3'"$'\n'
+}
+
+# Compare the dry run in _r_dry with the record for row $1.  Fill _r_diffs.
+_rs_compare() {
+	local _i="$1" _cmd _res _name
+	_r_diffs=''
+	_cmd="$(_dry_field command)"
+	_res="$(awk '{for (i = 1; i < NF; i++) if ($i == "--resume") {print $(i + 1); exit}}' <<< "${_cmd}")"
+	_name="$(awk '{for (i = 1; i < NF; i++) if ($i == "--name") {print $(i + 1); exit}}' <<< "${_cmd}")"
+	[ "${_r_dry_rc}" = 0 ] || _r_diffs+="  the dry run exited ${_r_dry_rc}: $(tail -n 1 <<< "${_r_dry}")"$'\n'
+	_expect class "${_rcls[_i]}" "$(_dry_field class)"
+	_expect session "${_rses[_i]}" "$(_dry_field session)"
+	_expect tab "${_rlab[_i]}" "$(_dry_field tab)"
+	_expect name "${_rses[_i]}" "${_name}"
+	_expect model "${_p_model:-(none in the line)}" "$(_dry_field model)"
+	_expect effort "${_p_effort:-(none in the line)}" "$(_dry_field effort)"
+	_expect resume "${_rsid[_i]}" "${_res}"
+	_expect 'resume (line)' "${_rsid[_i]}" "${_p_resume}"
+	_expect cwd "${_rcwd[_i]}" "${_p_cwd}"
+}
+
+# Dry-run row $1 (workspace $2, tab $3) and compare.  Return 1 on a mismatch.
+_rs_check() {
+	local _tab=''
+	[ "${_rstate[$1]}" != exec ] || _tab="$3"
+	_rs_build "$1" "$2" 1 "${_tab}"
+	_r_dry_rc=0
+	_r_dry="$("${_r_cmd[@]}" 2>&1)" || _r_dry_rc=$?
+	_rs_compare "$1"
+	if [ -n "${_r_diffs}" ]; then
+		_rs_say "$1" 'MISMATCH: the dry run differs from the record'
+		printf '%s' "${_r_diffs}"
+		_rs_skip "$1" 'launch refused on a mismatch'
+		return 1
+	fi
+	_rs_say "$1" 'dry run matches the record'
+}
+
+# Return 0 when tab $2 of workspace $1 is gone.
+_rs_gone() {
+	herdr tab list --workspace "$1" | jq -e --arg t "$2" '[.result.tabs[] | select(.tab_id == $t)] | length == 0' > /dev/null
+}
+
+_rs_started() {
+	_r_started+=("$1")
+	_rs_say "$1" 'started'
+}
+
+# A coordinator or consultant: close the shell tab, dry-run, compare, launch.
+_rs_run() {
+	local _i="$1" _ws="$2" _rc=0
+	if [ ! -d "${_p_cwd}" ]; then
+		_rs_skip "${_i}" "the working directory does not exist: ${_p_cwd}"
+		return 0
+	fi
+	if [ -n "${_r_tab}" ]; then
+		herdr tab close "${_r_tab}" > /dev/null || {
+			_rs_skip "${_i}" 'herdr tab close failed'
+			return 0
+		}
+		_r_closed=1
+		_rs_say "${_i}" "tab ${_r_tab} closed"
+		_rs_gone "${_ws}" "${_r_tab}" || {
+			_rs_skip "${_i}" 'the tab is still listed after the close'
+			return 0
+		}
+	fi
+	_rs_check "${_i}" "${_ws}" "${_r_tab}" || return 0
+	_rs_build "${_i}" "${_ws}" 0 ''
+	"${_r_cmd[@]}" > /dev/null || _rc=$?
+	if [ "${_rc}" != 0 ]; then
+		_rs_skip "${_i}" "agent-launch exited ${_rc}"
+		return 0
+	fi
+	_rs_started "${_i}"
+}
+
+# An executive keeps its tab: agent-launch relabels the caller's own tab and
+# execs, so type the line into the restored shell pane.
+_rs_exec() {
+	local _i="$1" _ws="$2"
+	if [ -z "${_r_tab}" ]; then
+		_rs_skip "${_i}" "no restored tab named '${_rlab[_i]}' to type into"
+		return 0
+	fi
+	_rs_check "${_i}" "${_ws}" "${_r_tab}" || return 0
+	herdr pane run "${_r_pane}" "${_rline[_i]}" > /dev/null || {
+		_rs_skip "${_i}" 'herdr pane run failed'
+		return 0
+	}
+	_rs_started "${_i}"
+}
+
+_restore_process() {
+	local _i="$1" _ws
+	_r_closed=0
+	_ws="$(_live_ws "${_rw[_i]}")" || {
+		_rs_skip "${_i}" "workspace '${_rw[_i]}' is not open in Herdr"
+		return 0
+	}
+	_parse_line "${_rline[_i]}" || {
+		_rs_skip "${_i}" 'cannot parse the resume line'
+		return 0
+	}
+	[ -n "${_p_cwd}" ] || _p_cwd="${_rcwd[_i]}"
+	_rs_find_tab "${_i}" "${_ws}" || return 0
+	if [ "${_rstate[_i]}" = exec ]; then
+		_rs_exec "${_i}" "${_ws}"
+	else
+		_rs_run "${_i}" "${_ws}"
+	fi
+}
+
+# --- restore: tab order and focus -----------------------------------------------------------
+
+_herdr_move() {
+	local _req _resp
+	_req="$(jq -cn --arg t "$1" --argjson i "$2" '{id: "restore:move", method: "tab.move", params: {tab_id: $t, insert_index: $i}}')"
+	_resp="$(printf '%s\n' "${_req}" | socat -t 2 - "UNIX-CONNECT:${HERDR_SOCK}")" || return 1
+	jq -e '.error == null' <<< "${_resp}" > /dev/null
+}
+
+# Print the id of the first tab in the tab-separated list $1 that has label $2
+# and is not in the space-delimited list $3.
+_tab_by_label() {
+	awk -F'\t' -v l="$2" -v u="$3" '$2 == l && index(u, " " $1 " ") == 0 {print $1; exit}' <<< "$1"
+}
+
+# Row indexes of workspace $1 in position order.
+_ws_rows() {
+	local _i
+	for ((_i = 0; _i < _r_n; _i++)); do
+		[ "${_rw[_i]}" != "$1" ] || printf '%s %s\n' "${_rpos[_i]}" "${_i}"
+	done | sort -n | cut -d' ' -f2
+}
+
+_restore_order_ws() {
+	local _ws _tabs _i _id _rows _n=0 _used=' '
+	_ws="$(_live_ws "$1")" || {
+		echo "tab order: workspace '$1' is not open"
+		return 0
+	}
+	_tabs="$(herdr tab list --workspace "${_ws}" | jq -r '.result.tabs[] | [.tab_id, .label] | @tsv')"
+	mapfile -t _rows < <(_ws_rows "$1")
+	for _i in "${_rows[@]+"${_rows[@]}"}"; do
+		_id="$(_tab_by_label "${_tabs}" "${_rlab[_i]}" "${_used}")"
+		[ -n "${_id}" ] || continue
+		_used+="${_id} "
+		if _herdr_move "${_id}" "${_n}"; then
+			echo "tab order: $1 / ${_rlab[_i]} to position $((_n + 1))"
+		else
+			echo "tab order: WARNING: could not move ${_rlab[_i]} in $1"
+			_r_bad=$((_r_bad + 1))
+		fi
+		_n=$((_n + 1))
+	done
+}
+
+# Focus the active tab of workspace $1, from the record.
+_restore_focus_active() {
+	local _ws _tabs _i _id _rows
+	_ws="$(_live_ws "$1")" || return 0
+	_tabs="$(herdr tab list --workspace "${_ws}" | jq -r '.result.tabs[] | [.tab_id, .label] | @tsv')"
+	mapfile -t _rows < <(_ws_rows "$1")
+	for _i in "${_rows[@]+"${_rows[@]}"}"; do
+		[ "${_ract[_i]}" = 1 ] || continue
+		_id="$(_tab_by_label "${_tabs}" "${_rlab[_i]}" ' ')"
+		[ -z "${_id}" ] || herdr tab focus "${_id}" > /dev/null
+		echo "active tab: $1 / ${_rlab[_i]}"
+		return 0
+	done
+}
+
+# The workspaces the run touched, in record order, each once.
+_restore_workspaces() {
+	local _i
+	_r_wsdone=()
+	for ((_i = 0; _i < _r_n; _i++)); do
+		[ "${_rstate[_i]}" != out ] || continue
+		_in_list "${_rw[_i]}" "${_r_wsdone[@]+"${_r_wsdone[@]}"}" || _r_wsdone+=("${_rw[_i]}")
+	done
+}
+
+_restore_after() {
+	local _w _ws
+	_restore_workspaces
+	for _w in "${_r_wsdone[@]+"${_r_wsdone[@]}"}"; do
+		_restore_order_ws "${_w}"
+	done
+	for _w in "${_r_wsdone[@]+"${_r_wsdone[@]}"}"; do
+		_restore_focus_active "${_w}"
+	done
+	[ -n "${_r_focus_ws}" ] || return 0
+	_in_list "${_r_focus_ws}" "${_r_wsdone[@]+"${_r_wsdone[@]}"}" || return 0
+	if _ws="$(_live_ws "${_r_focus_ws}")"; then
+		herdr workspace focus "${_ws}" > /dev/null
+		_restore_focus_active "${_r_focus_ws}"
+		echo "focused workspace: ${_r_focus_ws}"
+	fi
+}
+
+# --- restore: the run --------------------------------------------------------------------------
+
+_restore_stop() {
+	local _k
+	echo
+	echo 'STOPPED by the memory gate.  Not started yet:'
+	for ((_k = $1; _k < ${#_r_queue[@]}; _k++)); do
+		echo "  ${_rses[${_r_queue[_k]}]}"
+	done
+	echo 'Run restore again when MemAvailable recovers.  A session that already runs is'
+	echo 'skipped then, because its tab holds an agent.  No tab order or focus was changed.'
+}
+
+_restore_batches_run() {
+	local _start=0 _b=0 _k _total
+	_total="$(_restore_batches)"
+	while [ "${_start}" -lt "${#_r_queue[@]}" ]; do
+		_b=$((_b + 1))
+		_restore_gate "${_b}" "${_total}" || {
+			_restore_stop "${_start}"
+			return "${EX_GATE}"
+		}
+		for ((_k = _start; _k < _start + _r_batch && _k < ${#_r_queue[@]}; _k++)); do
+			_restore_process "${_r_queue[_k]}"
+		done
+		_start=$((_start + _r_batch))
+		if [ "${_start}" -lt "${#_r_queue[@]}" ]; then sleep "${SETTLE_SECS}"; fi
+	done
+}
+
+_restore_execute() {
+	local _rc=0
+	_restore_preflight
+	_r_oom0="$(_proc_field vmstat oom_kill)"
+	[[ "${_r_oom0}" =~ ^[0-9]+$ ]] || _die "cannot read oom_kill under ${PROC_DIR}" "${EX_INPUT}"
+	_restore_header 'restore execute'
+	_restore_print_needs
+	_restore_batches_run || _rc=$?
+	[ "${_rc}" = 0 ] || return "${_rc}"
+	echo
+	_restore_after
+	echo
+	_restore_print_ops
+	_restore_print_skips
+	_restore_print_ksm
+	_restore_print_needs
+	echo "summary: ${#_r_started[@]} started, ${_r_bad} skipped or failed, ${#_r_ops[@]} for the operator"
+	echo
+	_restore_print_items "${_r_started[@]+"${_r_started[@]}"}" "${_r_ops[@]+"${_r_ops[@]}"}"
+	[ "${_r_bad}" = 0 ] || return "${EX_PARTIAL}"
+}
+
+_cmd_restore() {
+	_normalize_args "$@"
+	_restore_parse "${_argv[@]+"${_argv[@]}"}"
+	_restore_validate
+	_restore_load
+	_restore_select
+	if [ "${_r_mode}" = --execute ]; then
+		_restore_execute
+	else
+		_restore_plan
+	fi
+}
+
 # --- main ------------------------------------------------------------------------
 
 main() {
 	if [ "${1:-}" = completions ]; then
 		shift
 		_cmd_completions "$@"
+		return 0
+	fi
+	if [ "${1:-}" = restore ]; then
+		shift
+		_cmd_restore "$@"
 		return 0
 	fi
 	_normalize_args "$@"

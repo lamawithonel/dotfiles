@@ -1,0 +1,559 @@
+#!/usr/bin/env python3
+"""cos-lifecycle: the audited path for every chief-of-staff session change.
+
+Subcommands:
+  manifest            Rebuild manifest-live.json from `herdr agent list`.
+  reconcile --check   Exit 1 when manifest-live.json differs from herdr.
+  notice NAME         Record the 60-second pre-stop notice for NAME.
+  stop NAME           Close the tab of NAME after the drain gates.
+  restart NAME        Stop NAME, then restore it with agent-launch.
+  start --name NAME   Start a session through agent-launch (capacity gates).
+  digest              Write the daily digest of at most 5 blocking items.
+
+Every start, stop, restart, and notice appends one JSON line to
+lifecycle.jsonl (ts, actor, action, target, reason, pre_notice_sent,
+cron_checked, evictable, exit_code).  The file is append-only.
+
+Gates:
+  - A planned stop needs a notice recorded at least 60 seconds earlier
+    (and under an hour), and --cron-checked (CronList and active tools
+    confirmed idle by the session).  A working session is refused.
+  - An emergency stop (--emergency, out of memory) works only on rows
+    with evictable true in manifest-live.json.
+  - A session of class executive stops only with --user-word "QUOTE":
+    executives stay resident until the user pauses or retires one.
+  - The chief-of-staff session never stops itself.
+  - A start needs MemAvailable of at least 8 GiB after 0.50 GiB for the
+    new pane, and one retirement per new standing session (--retire
+    NAME, already stopped) unless --on-demand.
+  - Nothing runs `claude` directly: every launch goes through
+    agent-launch.
+
+Environment (for tests): COS_STATE_DIR, COS_HERDR, COS_AGENT_LAUNCH,
+COS_PROC, COS_NOW (epoch seconds), COS_ACTOR, COS_SELF.
+Per-unit systemd scopes are out: systemd-run fails inside bubblewrap.
+
+Exit codes: 0 ok; 1 drift; 2 usage; 3 refused by a gate; 4 tool failed.
+"""
+
+from __future__ import annotations
+
+import argparse
+import calendar
+import fcntl
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Any, Final
+
+EXIT_DRIFT: Final[int] = 1
+EXIT_USAGE: Final[int] = 2
+EXIT_REFUSED: Final[int] = 3
+EXIT_TOOL: Final[int] = 4
+NOTICE_MIN_S: Final[int] = 60
+NOTICE_MAX_S: Final[int] = 3600
+MEM_FLOOR_GIB: Final[float] = 8.0
+PANE_GIB: Final[float] = 0.50
+DIGEST_MAX: Final[int] = 5
+OVERDUE_H: Final[int] = 48
+NOT_EVICTABLE: Final[re.Pattern[str]] = re.compile(r"runner|engine|audit|consultant")
+
+
+class Refused(Exception):
+    """A gate said no."""
+
+
+class ToolError(Exception):
+    """An external tool failed."""
+
+
+def state_dir() -> Path:
+    """Chief-of-staff state directory."""
+    env = os.environ.get("COS_STATE_DIR")
+    if env:
+        return Path(env)
+    return Path.home() / ".local/state/agents/chief-of-staff"
+
+
+def now() -> int:
+    """Epoch seconds, overridable for tests."""
+    return int(os.environ.get("COS_NOW") or time.time())
+
+
+def iso(epoch: int) -> str:
+    """UTC ISO 8601 stamp."""
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(epoch))
+
+
+def herdr_json(*args: str) -> dict[str, Any]:
+    """Run herdr and return its JSON reply."""
+    cmd = os.environ.get("COS_HERDR", "herdr")
+    try:
+        out = subprocess.run(
+            [cmd, *args], capture_output=True, text=True, check=True
+        ).stdout
+        return json.loads(out)
+    except (OSError, subprocess.CalledProcessError, json.JSONDecodeError) as err:
+        raise ToolError(f"herdr {' '.join(args)} failed: {err}") from err
+
+
+def mem_available_gib() -> float:
+    """MemAvailable in GiB from /proc/meminfo."""
+    proc = Path(os.environ.get("COS_PROC", "/proc"))
+    for line in (proc / "meminfo").read_text().splitlines():
+        if line.startswith("MemAvailable:"):
+            return int(line.split()[1]) / 1048576
+    raise ToolError("MemAvailable missing from meminfo")
+
+
+def append_record(record: Mapping[str, Any]) -> None:
+    """Append one line to lifecycle.jsonl under an exclusive lock."""
+    path = state_dir() / "lifecycle.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    line = json.dumps(record, separators=(",", ":"), sort_keys=False) + "\n"
+    with path.open("a", encoding="utf-8") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        fh.write(line)
+
+
+def read_records() -> list[dict[str, Any]]:
+    """Every lifecycle record, oldest first."""
+    path = state_dir() / "lifecycle.jsonl"
+    if not path.exists():
+        return []
+    rows: list[dict[str, Any]] = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        try:
+            rows.append(json.loads(line))
+        except json.JSONDecodeError:
+            continue
+    return rows
+
+
+def log(
+    action: str,
+    target: str,
+    reason: str,
+    *,
+    pre_notice_sent: bool = False,
+    cron_checked: bool = False,
+    evictable: bool | None = None,
+    exit_code: int = 0,
+) -> None:
+    """Write the audit record for one action."""
+    append_record(
+        {
+            "ts": iso(now()),
+            "actor": os.environ.get("COS_ACTOR", "chief-of-staff"),
+            "action": action,
+            "target": target,
+            "reason": reason,
+            "pre_notice_sent": pre_notice_sent,
+            "cron_checked": cron_checked,
+            "evictable": evictable,
+            "exit_code": exit_code,
+        }
+    )
+
+
+def prior_rows() -> dict[str, dict[str, Any]]:
+    """Class and launch lines from the 2026-11-26 restart record, by name."""
+    path = state_dir() / "restart" / "manifest-2026-11-26.json"
+    if not path.exists():
+        return {}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return {r["session"]: r for r in data.get("rows", []) if "session" in r}
+
+
+def infer_class(name: str, prior: Mapping[str, Any] | None) -> str:
+    """Session class from the record, else from the name."""
+    if prior and prior.get("cls"):
+        return str(prior["cls"])
+    if name.endswith("-executive"):
+        return "executive"
+    if name.endswith("-co"):
+        return "coordinator"
+    if "consultant" in name:
+        return "consultant"
+    return "standalone"
+
+
+def flag_value(launch: str, flag: str) -> str | None:
+    """The value after `flag` in a recorded launch line."""
+    match = re.search(rf"{re.escape(flag)}[ =]([A-Za-z0-9._-]+)", launch)
+    return match.group(1) if match else None
+
+
+def build_rows() -> dict[str, Any]:
+    """Build the manifest from the live herdr roster."""
+    agents = herdr_json("agent", "list")["result"]["agents"]
+    spaces = {
+        w["workspace_id"]: w
+        for w in herdr_json("workspace", "list")["result"]["workspaces"]
+    }
+    tabs = {t["tab_id"]: t for t in herdr_json("tab", "list")["result"]["tabs"]}
+    prior = prior_rows()
+    rows: list[dict[str, Any]] = []
+    for agent in agents:
+        name = agent.get("terminal_title_stripped") or agent["pane_id"]
+        old = prior.get(name)
+        cls = infer_class(name, old)
+        launch = str(old.get("launch", "")) if old else ""
+        space = spaces.get(agent["workspace_id"], {})
+        tab = tabs.get(agent["tab_id"], {})
+        sess = (agent.get("agent_session") or {}).get("value")
+        rows.append(
+            {
+                "workspace": space.get("label"),
+                "workspace_id": agent["workspace_id"],
+                "position": tab.get("number"),
+                "tab_id": agent["tab_id"],
+                "tab_label": tab.get("label"),
+                "active_tab": space.get("active_tab_id") == agent["tab_id"],
+                "pane_id": agent["pane_id"],
+                "session": name,
+                "session_id": sess,
+                "cwd": agent.get("cwd"),
+                "cls": cls,
+                "model": flag_value(launch, "--model"),
+                "effort": flag_value(launch, "--effort"),
+                "status": agent.get("agent_status"),
+                "harness": agent.get("agent"),
+                "evictable": cls == "coordinator" and not NOT_EVICTABLE.search(name),
+                "launch": launch or None,
+            }
+        )
+    focused = [w["label"] for w in spaces.values() if w.get("focused")]
+    return {
+        "generated": iso(now()),
+        "source": "herdr agent list",
+        "focused_workspace": focused,
+        "cohort": [],
+        "sessions": rows,
+        "rows": rows,
+    }
+
+
+def load_manifest() -> dict[str, Any]:
+    """Read manifest-live.json."""
+    path = state_dir() / "manifest-live.json"
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as err:
+        raise ToolError(f"cannot read {path}: {err}; run `manifest` first") from err
+
+
+def find_row(manifest: Mapping[str, Any], name: str) -> dict[str, Any]:
+    """The roster row for a session name."""
+    for row in manifest["sessions"]:
+        if row["session"] == name:
+            return row
+    raise Refused(f"no live session named {name} in manifest-live.json")
+
+
+def write_manifest(data: Mapping[str, Any]) -> Path:
+    """Write manifest-live.json atomically."""
+    path = state_dir() / "manifest-live.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+    return path
+
+
+def drift(old: Mapping[str, Any], new: Mapping[str, Any]) -> list[str]:
+    """Differences in roster identity between two manifests."""
+
+    def key(m: Mapping[str, Any]) -> dict[str, tuple[Any, Any, Any]]:
+        return {
+            r["session"]: (r["session_id"], r["tab_id"], r["pane_id"])
+            for r in m["sessions"]
+        }
+
+    a, b = key(old), key(new)
+    out = [f"missing from manifest: {n}" for n in sorted(b.keys() - a.keys())]
+    out += [f"gone from herdr: {n}" for n in sorted(a.keys() - b.keys())]
+    out += [f"changed: {n}" for n in sorted(a.keys() & b.keys()) if a[n] != b[n]]
+    return out
+
+
+def gate_executive(row: Mapping[str, Any], user_word: str | None) -> None:
+    """Executives stop only on the user's word."""
+    if row["cls"] in ("executive", "deputy") and not user_word:
+        raise Refused(
+            f"{row['session']} is class {row['cls']}: it stops only when the "
+            'user pauses or retires it; pass --user-word "QUOTE"'
+        )
+
+
+def gate_self(name: str) -> None:
+    """The operator never stops its own session."""
+    own = os.environ.get("COS_SELF", "chief-of-staff")
+    if name == own:
+        raise Refused(f"{name} is the operator's own session; the user restarts it")
+
+
+def gate_drain(name: str, args: argparse.Namespace, row: Mapping[str, Any]) -> bool:
+    """Pre-stop drain gates; return True when a notice was found."""
+    if args.emergency:
+        if not row["evictable"] and not args.user_word:
+            raise Refused(f"{name} is evictable false: no emergency stop")
+        return False
+    if row["status"] == "working":
+        raise Refused(f"{name} is working: wait for idle")
+    stamps = [
+        r
+        for r in read_records()
+        if r.get("action") == "pre-notice" and r.get("target") == name
+    ]
+    if not stamps:
+        raise Refused(f"no pre-notice recorded for {name}: run `notice {name}`")
+    sent = calendar.timegm(time.strptime(stamps[-1]["ts"], "%Y-%m-%dT%H:%M:%SZ"))
+    age = now() - sent
+    if age < NOTICE_MIN_S:
+        raise Refused(f"pre-notice is {age} s old: wait {NOTICE_MIN_S - age} s")
+    if age > NOTICE_MAX_S:
+        raise Refused(f"pre-notice is {age} s old: send a new one")
+    if not args.cron_checked:
+        raise Refused("planned stop needs --cron-checked (CronList and tools idle)")
+    return True
+
+
+def run_tool(cmd: Sequence[str]) -> int:
+    """Run a tool, return its exit code."""
+    try:
+        return subprocess.run(list(cmd), check=False).returncode
+    except OSError as err:
+        raise ToolError(f"cannot run {cmd[0]}: {err}") from err
+
+
+def agent_launch() -> str:
+    """The agent-launch binary."""
+    return os.environ.get("COS_AGENT_LAUNCH", "agent-launch")
+
+
+def do_stop(name: str, args: argparse.Namespace) -> int:
+    """Gate, close the tab, and log."""
+    manifest = load_manifest()
+    row = find_row(manifest, name)
+    action = "stop-emergency" if args.emergency else "stop"
+    try:
+        gate_self(name)
+        gate_executive(row, args.user_word)
+        noticed = gate_drain(name, args, row)
+    except Refused as err:
+        log(
+            "refused",
+            name,
+            f"{action}: {err}",
+            evictable=row["evictable"],
+            exit_code=EXIT_REFUSED,
+        )
+        raise
+    code = run_tool(
+        [os.environ.get("COS_HERDR", "herdr"), "tab", "close", row["tab_id"]]
+    )
+    log(
+        action,
+        name,
+        args.reason,
+        pre_notice_sent=noticed,
+        cron_checked=bool(args.cron_checked),
+        evictable=row["evictable"],
+        exit_code=code,
+    )
+    return code
+
+
+def cmd_manifest(args: argparse.Namespace) -> int:
+    """Write manifest-live.json."""
+    path = write_manifest(build_rows())
+    print(f"wrote {path}")
+    return 0
+
+
+def cmd_reconcile(args: argparse.Namespace) -> int:
+    """Compare manifest-live.json with herdr."""
+    diffs = drift(load_manifest(), build_rows())
+    for line in diffs:
+        print(line)
+    if diffs:
+        return EXIT_DRIFT
+    print("reconcile: zero drift")
+    return 0
+
+
+def cmd_notice(args: argparse.Namespace) -> int:
+    """Record the pre-stop notice and print the text to send."""
+    row = find_row(load_manifest(), args.name)
+    gate_self(args.name)
+    gate_executive(row, args.user_word)
+    log("pre-notice", args.name, args.reason, pre_notice_sent=True)
+    print(
+        f"Send to {args.name}: stop planned in {NOTICE_MIN_S} s ({args.reason}). "
+        "Write your handoff, finish or drop in-process work, run CronList, and "
+        "answer when idle."
+    )
+    return 0
+
+
+def cmd_stop(args: argparse.Namespace) -> int:
+    """Stop one session."""
+    return do_stop(args.name, args)
+
+
+def cmd_restart(args: argparse.Namespace) -> int:
+    """Stop, then restore one session through agent-launch."""
+    code = do_stop(args.name, args)
+    if code:
+        return EXIT_TOOL
+    manifest = state_dir() / "manifest-live.json"
+    code = run_tool(
+        [
+            agent_launch(),
+            "restore",
+            "--manifest",
+            str(manifest),
+            "--only",
+            args.name,
+            "--execute",
+        ]
+    )
+    log("restart", args.name, args.reason, exit_code=code)
+    return 0 if code == 0 else EXIT_TOOL
+
+
+def cmd_start(args: argparse.Namespace) -> int:
+    """Start a session through agent-launch after the capacity gates."""
+    if any(a == "claude" or a.endswith("/claude") for a in args.launch_args):
+        raise Refused("start through agent-launch, never a raw claude command")
+    manifest = load_manifest()
+    live = {r["session"] for r in manifest["sessions"]}
+    avail = mem_available_gib()
+    try:
+        if avail - PANE_GIB < MEM_FLOOR_GIB:
+            raise Refused(
+                f"MemAvailable {avail:.2f} GiB leaves under {MEM_FLOOR_GIB:.0f} "
+                f"GiB after a {PANE_GIB:.2f} GiB pane"
+            )
+        if args.name in live:
+            raise Refused(f"{args.name} is already live")
+        if not args.on_demand:
+            gone = {
+                r["target"] for r in read_records() if r["action"].startswith("stop")
+            }
+            if not args.retire or args.retire in live or args.retire not in gone:
+                raise Refused(
+                    "a new standing session needs --retire NAME, a session "
+                    "already stopped (one in, one out), or --on-demand"
+                )
+    except Refused as err:
+        log("refused", args.name, f"start: {err}", exit_code=EXIT_REFUSED)
+        raise
+    code = run_tool([agent_launch(), *args.launch_args])
+    log("start", args.name, args.reason, exit_code=code)
+    return 0 if code == 0 else EXIT_TOOL
+
+
+def inbox_items() -> list[dict[str, Any]]:
+    """One item per inbox file, oldest first, with its age in hours."""
+    items: list[dict[str, Any]] = []
+    for path in sorted((state_dir() / "inbox").glob("*.md")):
+        title = path.stem
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if line.startswith("# "):
+                title = line[2:].strip()
+                break
+        age_h = (now() - int(path.stat().st_mtime)) // 3600
+        items.append({"file": path.name, "title": title, "age_h": age_h})
+    return sorted(items, key=lambda i: -i["age_h"])
+
+
+def cmd_digest(args: argparse.Namespace) -> int:
+    """At most five blocking items; flag those older than 48 hours."""
+    items = inbox_items()
+    top, rest = items[:DIGEST_MAX], items[DIGEST_MAX:]
+    day = time.strftime("%Y-%m-%d", time.gmtime(now()))
+    lines = [f"# Decision digest, {day}", ""]
+    for n, item in enumerate(top, 1):
+        mark = " **OVERDUE (over 48 hours)**" if item["age_h"] > OVERDUE_H else ""
+        lines.append(
+            f"{n}. {item['title']} (`{item['file']}`, {item['age_h']} h){mark}"
+        )
+    if not top:
+        lines.append("Nothing is waiting.")
+    if rest:
+        lines += ["", f"{len(rest)} more item(s) wait in inbox/ behind these."]
+    text = "\n".join(lines) + "\n"
+    if args.write:
+        out = state_dir() / "decisions" / f"{day}-digest.md"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(text, encoding="utf-8")
+        print(f"wrote {out}")
+    else:
+        sys.stdout.write(text)
+    return 0
+
+
+def add_stop_flags(p: argparse.ArgumentParser) -> None:
+    """Flags shared by notice, stop, and restart."""
+    p.add_argument("name")
+    p.add_argument("--reason", required=True)
+    p.add_argument("--cron-checked", action="store_true")
+    p.add_argument("--emergency", action="store_true")
+    p.add_argument("--user-word", metavar="QUOTE")
+
+
+def parser() -> argparse.ArgumentParser:
+    """Command-line parser."""
+    top = argparse.ArgumentParser(
+        prog="cos-lifecycle", description=(__doc__ or "").split("\n")[0]
+    )
+    sub = top.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("manifest").set_defaults(fn=cmd_manifest)
+    rec = sub.add_parser("reconcile")
+    rec.add_argument("--check", action="store_true", required=True)
+    rec.set_defaults(fn=cmd_reconcile)
+    for name, fn in (
+        ("notice", cmd_notice),
+        ("stop", cmd_stop),
+        ("restart", cmd_restart),
+    ):
+        p = sub.add_parser(name)
+        add_stop_flags(p)
+        p.set_defaults(fn=fn)
+    st = sub.add_parser("start")
+    st.add_argument("--name", required=True)
+    st.add_argument("--reason", required=True)
+    st.add_argument("--retire", metavar="NAME")
+    st.add_argument("--on-demand", action="store_true")
+    st.add_argument("launch_args", nargs=argparse.REMAINDER)
+    st.set_defaults(fn=cmd_start)
+    dg = sub.add_parser("digest")
+    dg.add_argument("--write", action="store_true")
+    dg.set_defaults(fn=cmd_digest)
+    return top
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Entry point."""
+    args = parser().parse_args(argv)
+    if args.cmd == "start" and args.launch_args[:1] == ["--"]:
+        args.launch_args = args.launch_args[1:]
+    try:
+        return int(args.fn(args))
+    except Refused as err:
+        print(f"cos-lifecycle: refused: {err}", file=sys.stderr)
+        return EXIT_REFUSED
+    except ToolError as err:
+        print(f"cos-lifecycle: {err}", file=sys.stderr)
+        return EXIT_TOOL
+
+
+if __name__ == "__main__":
+    sys.exit(main())
