@@ -42,8 +42,9 @@ it.  It does not tell you when to delegate.  The `roles` skill
   are not started by `agent-launch`.
 - Use the in-process tool for a worker on the host's own harness.
   Never run the host's own CLI through Bash.
-- Send agent-to-agent instructions as PACT.  Write final reports and
-  milestone reports as plain text with fixed fields.
+- Send a charter, ruling, freeze, escalation, and each worker or
+  cross-domain brief as PACT.  Send a simple note inside one domain, a
+  question, and every report as plain text (reports use fixed fields).
 - Probe your level before you start an agent (below).  Use the highest
   level that works.
 - Report a drop in level to your supervisor.

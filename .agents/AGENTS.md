@@ -170,11 +170,12 @@ To recover from crashes or paused sessions...
 
 ## Agent Prompt Style
 
-Write every instruction for another agent as a PACT message: XML,
-imperative.  Only an agent definition carries a named
+Write a charter, ruling, freeze, escalation, and each worker or
+cross-domain brief as a PACT message: XML, imperative.  Write a simple
+note inside one domain, a question, and every report as short plain
+text.  Only an agent definition carries a named
 `<persona name="...">`, empty by default; `pact-use.md` holds the rule
-for persona text.  A charter, a consultation, and every other document
-carry no persona.
+for persona text.  Every other document carries no persona.
 The `delegation-mechanics` skill holds the PACT types and their use.  The
 schemas are in `~/.agents/schemas/`.
 

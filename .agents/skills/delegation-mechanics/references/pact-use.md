@@ -3,7 +3,9 @@
 Use this file to write or read an agent-to-agent instruction, a final
 report, or a milestone report.
 
-PACT is the XML format for agent-to-agent instructions.  Its files are
+PACT is the XML format for charters, rulings, freezes, escalations,
+and worker or cross-domain briefs.  Simple notes inside one domain,
+questions, and reports stay plain text.  Its files are
 in `~/.agents/schemas/`: `pact-1.0.xsd` (core), `pact-org` (the profile
 with the types below), `pact-lint.sh` (the lint script), and `examples/`.
 Copy the example of the type you write, then fill it.  PACT is a draft.
@@ -16,7 +18,6 @@ The examples are the authority on element names.
 | charter | executive to coordinator | found a coordinator position | none |
 | worker brief | dispatcher to worker | give one work package | none |
 | consultation | creator to consultant | state the consultant's domain and purpose | none |
-| question | any asker to a consultant | ask one question | none |
 | freeze | supervisor, or a resource executive, to its reports | stop some work for a time | none |
 | ruling | executive to several agents | tell all of them one decision | none |
 | escalation | any agent to its supervisor | raise a decision or failure above your authority | none |
@@ -30,7 +31,8 @@ The examples are the authority on element names.
   no class file.  The dispatcher may name the fields it wants back in
   `output`, for that package only.
 - Consultation: send it as the consultant's first prompt.
-- Question: type it with `herdr agent prompt` (`consultant-questions.md`).
+- Question: type plain text with `herdr agent prompt`
+  (`consultant-questions.md`).
 - Freeze: name its reason, scope, end, and who lifts it.  Say "dispatch"
   in the scope only when it covers dispatch.  Relay a freeze word for
   word (`roles` skill).  Name the freeze file in the relay source, and run
@@ -49,18 +51,15 @@ The examples are the authority on element names.
 
 - Start from the example of the type.
 - Write a `<persona name="...">` in an agent definition, and in no
-  other document.  A charter, a consultation, and a worker brief carry
-  none (user ruling:
+  other document (user ruling:
   `~/.local/state/agents/persona-rule-ruling-2026-11-20.pact`).  The
   name is required: not blank, and no `{{` or `}}`.  Leave the persona
-  empty (`<persona name="..."/>`) by default.  When an agent needs
-  persona text, keep it to a short identity and its working method, as
-  free-form text and free child elements.  Name no people, studios, or
-  works as taste references unless the user approves it for that agent.
-  Write taste or style text only to steer a house look the user wants,
-  in the persona's voice or as plain rules.  Give a creative worker its
-  persona through an agent definition, never through a worker brief.
-  State the role of an agent in the `<role>` element.
+  empty (`<persona name="..."/>`) by default.  Persona text, when an
+  agent needs it, holds a short identity and working method.  Name no
+  people, studios, or works as taste references unless the user
+  approves it for that agent.  Give a creative worker its persona
+  through an agent definition, never a worker brief.  State the role
+  of an agent in the `<role>` element.
 - Write in STE: short imperative sentences.  Declare technical names
   and verbs in the glossary (`glossary` and `term`).
 - Write `priority="critical"` with `required="true"` for a rule that
