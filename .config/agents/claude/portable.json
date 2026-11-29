@@ -101,6 +101,10 @@
   "modelSettings": {
     "claude-haiku-5-5": {
       "autoCompactWindow": "auto"
+    },
+    "claude-sonnet-5-5": {
+      "autoCompactWindow": 400000,
+      "effortLevel": "high"
     }
   },
   "preferredNotifChannel": "ghostty",
@@ -919,5 +923,6 @@
       "**Trusted repo**: the repository that holds the session working directory (local checkout; assume no configured remotes unless the transcript shows one)",
       "**Org-specific CLIs**: None configured"
     ]
-  }
+  },
+  "model": "sonnet"
 }

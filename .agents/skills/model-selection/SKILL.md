@@ -20,6 +20,8 @@ final reports, load `delegation-mechanics`.  For class duties, load
 - Use `--model ID` when the user names a model.  A user directive
   overrides scoring.
 - Name the model and the effort on every dispatch.
+- The global default is `sonnet` at `high`.  Never save an interactive
+  `/model` choice as the global default.
 
 ## 2. Bands
 

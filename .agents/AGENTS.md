@@ -76,6 +76,7 @@ Guardrails:
 - Take each model and effort from `model-selection`, or use the model
   the user named.  Never pick one from memory or from a fixed ranking.
 - Name `model` and `effort` on every dispatch, in every harness.
+- Never save an interactive `/model` switch as the global default.
 - Run a `mythos`-band model only when the user names it, or when a
   user ruling recorded in the project authorizes it for that work.
   Cite the ruling file in the dispatch.  Otherwise use the band that
