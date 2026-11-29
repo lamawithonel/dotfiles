@@ -46,14 +46,19 @@ A charter is the first prompt of a coordinator.  Put these in it:
 - A pointer to an onboarding digest: a short note of what the
   incumbent needs, with paths to consult.
 
-Coordinator requests: a coordinator that needs a peer asks you.  You
-choose one of these:
+A coordinator that needs a peer asks you.  Create the peer as asked,
+tell the coordinator to do the work itself, or reshape the request:
+reroute it, change its domain, or split it.
 
-- Create it as asked.
-- Tell the coordinator to do the work itself.
-- Reshape it: reroute the work to an existing coordinator or to
-  another executive, change the domain, or split the request across
-  several new coordinators.
+A study charter (research or eval) pre-registers these limits:
+
+- One token ceiling (15M by default).  Raise it only by a new signed
+  charter.
+- Statistical power of at least 0.80.
+- A check of the arm and control pins before the run.
+- A futility stop: end the study below 50% yield or on a confirmed null.
+
+A charter that relaxes a sandbox for a runner names its teardown.
 
 Keep each coordinator's class fixed.  The user can reassign a
 coordinator to another executive.
