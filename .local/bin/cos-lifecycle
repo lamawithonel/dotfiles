@@ -6,7 +6,9 @@ Subcommands:
   reconcile --check   Exit 1 when manifest-live.json differs from herdr.
   notice NAME         Record the 60-second pre-stop notice for NAME.
   stop NAME           Close the tab of NAME after the drain gates.
-  restart NAME        Stop NAME, then restore it with agent-launch.
+  restart NAME        End NAME's agent in its pane, then resume the same
+                      session into that pane (the tab stays open).  --model
+                      and --effort fill a value the record lacks.
   start --name NAME   Start a session through agent-launch (capacity gates).
   digest              Write the daily digest of at most 5 blocking items.
 
@@ -28,9 +30,19 @@ Gates:
     NAME, already stopped) unless --on-demand.
   - Nothing runs `claude` directly: every launch goes through
     agent-launch.
+  - A restart never closes a tab.  It reads the session id from
+    `herdr agent list`, types the harness's exit command (Claude Code
+    /exit, Pi /quit) into the pane, waits for the pane's agent to clear,
+    and resumes with `agent-launch CLASS DOMAIN ... --resume ID
+    --in-pane PANE` (Pi gets --session ID from agent-launch).  The
+    resume line the harness prints is only a cross-check: a different
+    session id refuses the resume.  Afterwards it checks that the agent
+    is idle with the old session id and (Claude Code) that /status shows
+    the same name, working directory, and model.
 
 Environment (for tests): COS_STATE_DIR, COS_HERDR, COS_AGENT_LAUNCH,
-COS_PROC, COS_NOW (epoch seconds), COS_ACTOR, COS_SELF.
+COS_PROC, COS_NOW (epoch seconds), COS_ACTOR, COS_SELF, COS_WAIT_S
+(restart wait, default 90), COS_POLL_S (poll gap, default 1).
 Per-unit systemd scopes are out: systemd-run fails inside bubblewrap.
 
 Exit codes: 0 ok; 1 drift; 2 usage; 3 refused by a gate; 4 tool failed.
@@ -47,7 +59,7 @@ import re
 import subprocess
 import sys
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, Final
 
@@ -62,10 +74,24 @@ PANE_GIB: Final[float] = 0.50
 DIGEST_MAX: Final[int] = 5
 OVERDUE_H: Final[int] = 48
 NOT_EVICTABLE: Final[re.Pattern[str]] = re.compile(r"runner|engine|audit|consultant")
+EXIT_COMMANDS: Final[Mapping[str, str]] = {"claude": "/exit", "pi": "/quit"}
+IDLE_STATES: Final[tuple[str, ...]] = ("idle", "done")
+LAUNCH_CLASSES: Final[tuple[str, ...]] = (
+    "executive",
+    "coordinator",
+    "consultant",
+    "standalone",
+)
+SLUG: Final[re.Pattern[str]] = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
+PRINTED_RESUME: Final[re.Pattern[str]] = re.compile(r"--(?:resume|session)[ =](\S+)")
 
 
 class Refused(Exception):
     """A gate said no."""
+
+
+class UsageError(Exception):
+    """The command line contradicts the record."""
 
 
 class ToolError(Exception):
@@ -144,10 +170,12 @@ def log(
     cron_checked: bool = False,
     evictable: bool | None = None,
     exit_code: int = 0,
+    extra: Mapping[str, Any] | None = None,
 ) -> None:
     """Write the audit record for one action."""
     append_record(
         {
+            **(extra or {}),
             "ts": iso(now()),
             "actor": os.environ.get("COS_ACTOR", "chief-of-staff"),
             "action": action,
@@ -324,10 +352,10 @@ def gate_drain(name: str, args: argparse.Namespace, row: Mapping[str, Any]) -> b
     return True
 
 
-def run_tool(cmd: Sequence[str]) -> int:
+def run_tool(cmd: Sequence[str], env: Mapping[str, str] | None = None) -> int:
     """Run a tool, return its exit code."""
     try:
-        return subprocess.run(list(cmd), check=False).returncode
+        return subprocess.run(list(cmd), check=False, env=env).returncode
     except OSError as err:
         raise ToolError(f"cannot run {cmd[0]}: {err}") from err
 
@@ -337,15 +365,14 @@ def agent_launch() -> str:
     return os.environ.get("COS_AGENT_LAUNCH", "agent-launch")
 
 
-def do_stop(name: str, args: argparse.Namespace) -> int:
-    """Gate, close the tab, and log."""
-    manifest = load_manifest()
-    row = find_row(manifest, name)
-    action = "stop-emergency" if args.emergency else "stop"
+def gate_stop(
+    name: str, args: argparse.Namespace, row: Mapping[str, Any], action: str
+) -> bool:
+    """Run every stop gate, log a refusal, and return True when noticed."""
     try:
         gate_self(name)
         gate_executive(row, args.user_word)
-        noticed = gate_drain(name, args, row)
+        return gate_drain(name, args, row)
     except Refused as err:
         log(
             "refused",
@@ -355,6 +382,14 @@ def do_stop(name: str, args: argparse.Namespace) -> int:
             exit_code=EXIT_REFUSED,
         )
         raise
+
+
+def do_stop(name: str, args: argparse.Namespace) -> int:
+    """Gate, close the tab, and log."""
+    manifest = load_manifest()
+    row = find_row(manifest, name)
+    action = "stop-emergency" if args.emergency else "stop"
+    noticed = gate_stop(name, args, row, action)
     code = run_tool(
         [os.environ.get("COS_HERDR", "herdr"), "tab", "close", row["tab_id"]]
     )
@@ -407,23 +442,212 @@ def cmd_stop(args: argparse.Namespace) -> int:
     return do_stop(args.name, args)
 
 
-def cmd_restart(args: argparse.Namespace) -> int:
-    """Stop, then restore one session through agent-launch."""
-    code = do_stop(args.name, args)
-    if code:
-        return EXIT_TOOL
-    manifest = state_dir() / "manifest-live.json"
-    code = run_tool(
-        [
-            agent_launch(),
-            "restore",
-            "--manifest",
-            str(manifest),
-            "--only",
-            args.name,
-            "--execute",
-        ]
+def herdr_text(*args: str) -> str:
+    """Run herdr and return its plain output."""
+    cmd = os.environ.get("COS_HERDR", "herdr")
+    try:
+        return subprocess.run(
+            [cmd, *args], capture_output=True, text=True, check=True
+        ).stdout
+    except (OSError, subprocess.CalledProcessError) as err:
+        raise ToolError(f"herdr {' '.join(args)} failed: {err}") from err
+
+
+def wait_for(what: str, probe: Callable[[], Any]) -> Any:
+    """Poll `probe` until it returns something truthy, or time out."""
+    limit = time.monotonic() + float(os.environ.get("COS_WAIT_S", "90"))
+    gap = float(os.environ.get("COS_POLL_S", "1"))
+    while True:
+        found = probe()
+        if found:
+            return found
+        if time.monotonic() >= limit:
+            raise ToolError(f"timed out waiting for {what}")
+        time.sleep(gap)
+
+
+def live_agent(pane: str) -> dict[str, Any] | None:
+    """The agent herdr lists in `pane`, or None when the pane has none."""
+    for agent in herdr_json("agent", "list")["result"]["agents"]:
+        if agent.get("pane_id") == pane:
+            return dict(agent)
+    return None
+
+
+def session_value(agent: Mapping[str, Any] | None) -> str | None:
+    """agent_session.value of a herdr agent entry."""
+    value = ((agent or {}).get("agent_session") or {}).get("value")
+    return str(value) if value else None
+
+
+def resume_token(value: str) -> str:
+    """The id that --resume or --session takes for a herdr session value.
+
+    Claude Code reports its id.  Pi reports the session file path, whose
+    name ends with _ID.jsonl.
+    """
+    if value.endswith(".jsonl"):
+        return Path(value).stem.rsplit("_", 1)[-1]
+    return value
+
+
+def launch_domain(name: str, cls: str) -> str:
+    """The agent-launch domain for a session name."""
+    suffix = {
+        "executive": r"-executive",
+        "coordinator": r"-co",
+        "consultant": r"-consultant(-\d+)?",
+        "standalone": r"",
+    }[cls]
+    domain = re.sub(rf"{suffix}$", "", name)
+    if domain == name and cls != "standalone":
+        raise Refused(f"{name} does not look like a {cls} name")
+    if not SLUG.match(domain):
+        raise Refused(f"{name}: domain {domain!r} is not an agent-launch slug")
+    return domain
+
+
+def apply_fallbacks(
+    row: Mapping[str, Any], args: argparse.Namespace
+) -> tuple[dict[str, Any], dict[str, str]]:
+    """Fill a missing model or effort from --model and --effort.
+
+    Return the row to use and a record of each value that came from a flag.
+    A flag that differs from a value the row has is a usage error.
+    """
+    out, used = dict(row), {}
+    for field in ("model", "effort"):
+        given = getattr(args, field, None)
+        if not given:
+            continue
+        if not row.get(field):
+            out[field] = given
+            used[f"{field}_from"] = "flag"
+        elif row[field] != given:
+            raise UsageError(
+                f"--{field} {given} differs from the recorded {row[field]} "
+                f"for {row['session']}; the flag only fills a missing value"
+            )
+    return out, used
+
+
+def resume_command(
+    row: Mapping[str, Any], harness: str, rid: str, pane: str
+) -> list[str]:
+    """agent-launch arguments that resume the session of `row` in `pane`."""
+    name, cls = row["session"], row["cls"]
+    if cls not in LAUNCH_CLASSES:
+        raise Refused(f"{name} is class {cls}: restart has no launch line for it")
+    if not row.get("model"):
+        raise Refused(f"{name}: the record has no model; add it to the row")
+    if not row.get("effort") and cls != "standalone":
+        raise Refused(f"{name}: the record has no effort; add it to the row")
+    out = [cls, launch_domain(name, cls), "--harness", harness]
+    out += ["--model", str(row["model"])]
+    if row.get("effort"):
+        out += ["--effort", str(row["effort"])]
+    if cls in ("coordinator", "consultant"):
+        out += ["--name", name]
+    return [*out, "--resume", rid, "--in-pane", pane]
+
+
+def check_printed_id(pane: str, rid: str) -> None:
+    """Refuse when the resume line the harness printed names another id."""
+    text = herdr_text("pane", "read", pane, "--lines", "60")
+    printed = PRINTED_RESUME.findall(text)
+    if printed and resume_token(printed[-1]) != rid:
+        raise Refused(
+            f"the harness printed resume id {printed[-1]}, not {rid}; "
+            f"the shell is left in pane {pane}"
+        )
+
+
+def verify_resume(row: Mapping[str, Any], harness: str, old_value: str) -> list[str]:
+    """Check idle, the same session id, and /status; return the notes."""
+    pane = row["pane_id"]
+
+    def idle() -> dict[str, Any] | None:
+        agent = live_agent(pane)
+        return agent if agent and agent.get("agent_status") in IDLE_STATES else None
+
+    agent = wait_for(f"an idle agent in {pane}", idle)
+    new_value = session_value(agent)
+    if new_value != old_value:
+        raise ToolError(f"session id changed: {old_value} -> {new_value}")
+    notes = ["idle", "same session id"]
+    if harness != "claude":
+        return [*notes, "no /status check for this harness"]
+    run_tool([os.environ.get("COS_HERDR", "herdr"), "pane", "run", pane, "/status"])
+    run_tool([os.environ.get("COS_HERDR", "herdr"), "pane", "send-keys", pane, "enter"])
+    name = row["session"]
+
+    def shown() -> str:
+        text = herdr_text("pane", "read", pane, "--lines", "60")
+        return text if name in text else ""
+
+    text = wait_for(f"/status output naming {name}", shown)
+    wanted = {"cwd": agent.get("cwd"), "model": str(row["model"]).lower()}
+    missing = [k for k, v in wanted.items() if v and str(v).lower() not in text.lower()]
+    if missing:
+        raise ToolError(f"/status does not show the same {', '.join(missing)}")
+    return [*notes, "/status name, cwd, and model match"]
+
+
+def restart_in_place(
+    name: str,
+    args: argparse.Namespace,
+    row: Mapping[str, Any],
+    noticed: bool,
+    used: Mapping[str, str],
+) -> int:
+    """End the agent, resume it into the same pane, and verify."""
+    pane = row["pane_id"]
+    agent = live_agent(pane)
+    if agent is None:
+        raise Refused(f"herdr lists no agent in pane {pane}")
+    if agent.get("agent_status") == "working":
+        raise Refused(f"{name} is working in herdr now: wait for idle")
+    old_value = session_value(agent)
+    if old_value is None:
+        raise Refused(f"herdr gives no session id for {name}")
+    harness = str(agent.get("agent") or row.get("harness") or "claude")
+    if harness not in EXIT_COMMANDS:
+        raise Refused(f"{name}: unknown harness {harness}")
+    rid = resume_token(old_value)
+    launch = resume_command(row, harness, rid, pane)
+    herdr = os.environ.get("COS_HERDR", "herdr")
+    log(
+        "restart-exit",
+        name,
+        f"{EXIT_COMMANDS[harness]} in {pane}, id {old_value}",
+        pre_notice_sent=noticed,
+        cron_checked=bool(args.cron_checked),
     )
+    run_tool([herdr, "pane", "run", pane, EXIT_COMMANDS[harness]])
+    wait_for(f"the agent in {pane} to exit", lambda: live_agent(pane) is None)
+    check_printed_id(pane, rid)
+    env = {**os.environ, "HERDR_ENV": "1", "HERDR_WORKSPACE_ID": row["workspace_id"]}
+    code = run_tool([agent_launch(), *launch], env=env)
+    log("restart-launch", name, " ".join(launch), exit_code=code, extra=used)
+    if code:
+        return code
+    notes = verify_resume(row, harness, old_value)
+    log("verify", name, "; ".join(notes))
+    return 0
+
+
+def cmd_restart(args: argparse.Namespace) -> int:
+    """End one session's agent and resume it in the same pane."""
+    row, used = apply_fallbacks(find_row(load_manifest(), args.name), args)
+    noticed = gate_stop(args.name, args, row, "restart")
+    try:
+        code = restart_in_place(args.name, args, row, noticed, used)
+    except Refused as err:
+        log("refused", args.name, f"restart: {err}", exit_code=EXIT_REFUSED)
+        raise
+    except ToolError as err:
+        log("restart", args.name, f"{args.reason}: {err}", exit_code=EXIT_TOOL)
+        raise
     log("restart", args.name, args.reason, exit_code=code)
     return 0 if code == 0 else EXIT_TOOL
 
@@ -543,6 +767,9 @@ def parser() -> argparse.ArgumentParser:
     ):
         p = sub.add_parser(name)
         add_stop_flags(p)
+        if name == "restart":
+            p.add_argument("--model", metavar="M", help="only if the row has none")
+            p.add_argument("--effort", metavar="E", help="only if the row has none")
         p.set_defaults(fn=fn)
     st = sub.add_parser("start")
     st.add_argument("--name", required=True)
@@ -567,6 +794,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     except Refused as err:
         print(f"cos-lifecycle: refused: {err}", file=sys.stderr)
         return EXIT_REFUSED
+    except UsageError as err:
+        print(f"cos-lifecycle: {err}", file=sys.stderr)
+        return EXIT_USAGE
     except ToolError as err:
         print(f"cos-lifecycle: {err}", file=sys.stderr)
         return EXIT_TOOL

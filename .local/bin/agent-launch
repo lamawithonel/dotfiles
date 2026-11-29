@@ -46,6 +46,8 @@ set -o pipefail
 
 SELF_NAME="$(basename "$0")" && readonly SELF_NAME
 readonly XDG_DATA_HOME="${XDG_DATA_HOME:-${HOME}/.local/share}"
+readonly XDG_STATE_HOME="${XDG_STATE_HOME:-${HOME}/.local/state}"
+readonly PROMPT_DIR="${XDG_STATE_HOME}/agents/agent-launch/prompts"
 readonly SCORE="${AGENT_LAUNCH_SCORE:-${HOME}/.agents/skills/model-selection/scripts/score.py}"
 readonly CLASS_DIR="${AGENT_LAUNCH_CLASS_DIR:-${HOME}/.agents/skills/roles/references}"
 readonly AMEND_DIR="${AGENT_LAUNCH_AMEND_DIR:-${XDG_DATA_HOME}/agents/executives}"
@@ -59,7 +61,7 @@ readonly EX_NOMUX=3
 readonly EX_INPUT=4
 readonly EX_START=5
 
-readonly CLASSES=(executive coordinator consultant)
+readonly CLASSES=(executive coordinator consultant standalone)
 readonly EFFORTS=(off minimal low medium high xhigh max)
 # Consultant tools (user ruling): no Bash.  Allow the built-in Read, Grep,
 # Glob, WebFetch, and WebSearch, and only the read-only MCP research servers
@@ -143,6 +145,7 @@ _resume=''
 _specialty=''
 _dry=0
 _in_pane=
+_name=''
 _pass=()
 _argv=()
 
@@ -181,9 +184,10 @@ _usage() {
 		  agent-launch restore --manifest FILE [options]   (see: restore --help)
 
 		Class:
-		  executive | coordinator | consultant
+		  executive | coordinator | consultant | standalone
 		Domain:
-		  lower-case letters, digits, and hyphens.  No spaces.
+		  lower-case letters, digits, and hyphens.  No spaces.  For a standalone
+		  session it is the session name.
 
 		Options:
 		  --harness claude|pi    Harness CLI.  Default: claude.
@@ -197,6 +201,9 @@ _usage() {
 		  --resume ID            Resume a session (Pi: --session ID).
 		  --in-pane PANE         Type the command into the open pane PANE (a restored tab's
 		                         shell) instead of opening a tab.  No relabel, no exec.
+		  --name NAME            With --in-pane only: the session name to resume, when it
+		                         is not the one the class and domain give (a numbered
+		                         consultant).
 		  --dry-run              Print the level and the exact command.  Start nothing.
 		  -h, --help             Show this text.
 		  --                     Send every later argument to the harness CLI untouched.
@@ -226,6 +233,9 @@ _usage() {
 		  (`exec`).  No new tab or window.  With no multiplexer it exits 3.
 		  A coordinator or consultant opens a new tab or window.
 
+		Standalone:
+		  Resumes a session that has no class file.  It needs --in-pane, --resume,
+		  and --model.  The command has no appended system prompt.
 		Class rules:
 		  The harness gets the class file as an appended system prompt.  An executive
 		  also gets its domain amendment file, if one exists.
@@ -336,6 +346,7 @@ _parse_args() {
 			--resume) _take _resume "$@" && shift ;;
 			--specialty) _take _specialty "$@" && shift ;;
 			--in-pane) _take _in_pane "$@" && shift ;;
+			--name) _take _name "$@" && shift ;;
 			--dry-run) _dry=1 ;;
 			--)
 				shift
@@ -377,6 +388,13 @@ _validate_options() {
 		|| _usage_fail "bad --resume: ${_resume}"
 	[ -z "${_in_pane}" ] || [[ "${_in_pane}" =~ ^[A-Za-z0-9][A-Za-z0-9:._%-]*$ ]] \
 		|| _usage_fail "bad --in-pane: ${_in_pane}"
+	[ -z "${_name}" ] || [[ "${_name}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] \
+		|| _usage_fail "bad --name: ${_name}"
+	[ -z "${_name}" ] || [ -n "${_in_pane}" ] || _usage_fail '--name needs --in-pane'
+	if [ "${_class}" = standalone ]; then
+		[ -n "${_in_pane}" ] && [ -n "${_resume}" ] && [ -n "${_model}" ] \
+			|| _usage_fail 'a standalone session needs --in-pane, --resume, and --model'
+	fi
 	[ -z "${_specialty}" ] || [ "${_class}" = consultant ] || _usage_fail '--specialty applies to a consultant only'
 	[ -z "${_specialty}" ] || _is_slug "${_specialty}" || _usage_fail "bad --specialty: ${_specialty}"
 }
@@ -393,7 +411,7 @@ _validate() {
 _check_inputs() {
 	_need_cmd jq
 	_class_file="${CLASS_DIR}/${_class}.md"
-	[ -f "${_class_file}" ] || _die "class file not found: ${_class_file}" "${EX_INPUT}"
+	[ "${_class}" = standalone ] || [ -f "${_class_file}" ] || _die "class file not found: ${_class_file}" "${EX_INPUT}"
 	[ -z "${_first}" ] || [ -f "${_first}" ] || _die "first prompt file not found: ${_first}" "${EX_INPUT}"
 	[ -z "${_first}" ] || [[ "${_first}" == /* ]] || _first="${PWD}/${_first}"
 }
@@ -443,6 +461,8 @@ _resolve_model() {
 	elif [ -n "${_creator_class}" ]; then
 		_pick --pick --consultant-for "${_creator_band}:${_creator_effort}"
 		_fill_from_pick
+	elif [ "${_class}" = standalone ]; then
+		: # --model is required; the effort stays as given (it may be empty)
 	elif [ "${_class}" = coordinator ]; then
 		# Coordinator default: sonnet band at medium effort.
 		[ -n "${_effort}" ] || _effort=medium
@@ -469,6 +489,7 @@ _charter_line() {
 # (`Opus justification: ...`).  Exit 2 when the charter lacks the line.
 _check_coordinator_cost() {
 	[ "${_class}" = coordinator ] || return 0
+	[ -z "${_resume}" ] || return 0 # a resumed session was chartered already
 	case "${_effort}" in
 		high | xhigh | max)
 			[ -n "$(_charter_line 'Effort reason')" ] \
@@ -580,7 +601,12 @@ _derive_names() {
 			fi
 			_tab="${_session}"
 			;;
+		standalone)
+			_session="${_domain}"
+			_tab="${_session}"
+			;;
 	esac
+	[ -z "${_name}" ] || _session="${_name}"
 	if [ "${_class}" != executive ] && [ -z "${_in_pane}" ] && _has_name "${_tab}"; then
 		_die "a tab named '${_tab}' is already open.  Close it first." "${EX_START}"
 	fi
@@ -589,11 +615,12 @@ _derive_names() {
 # --- command -------------------------------------------------------------------
 
 _collect_sources() {
-	_sources=("${_class_file}")
+	_sources=()
+	[ "${_class}" = standalone ] || _sources+=("${_class_file}")
 	if [ "${_class}" = executive ] && [ -f "${AMEND_DIR}/${_domain}.md" ]; then
 		_sources+=("${AMEND_DIR}/${_domain}.md")
 	fi
-	_prompt_file="${TMPDIR:-/tmp}/agent-launch-$(id -u)/${_session}.prompt.md"
+	_prompt_file="${PROMPT_DIR}/${_session}.prompt.md"
 	_mcp_file="${_prompt_file%.prompt.md}.mcp.json"
 	if [ "${_class}" = consultant ]; then
 		_papers_file="${_prompt_file%.prompt.md}.papers.md"
@@ -647,8 +674,11 @@ _claude_deny() {
 }
 
 _build_claude() {
-	_cmd=("${CLAUDE_BIN}" --append-system-prompt-file "${_prompt_file}"
-		--model "${_model}" --effort "$(_claude_effort)" --name "${_session}")
+	_cmd=("${CLAUDE_BIN}")
+	[ "${_class}" = standalone ] || _cmd+=(--append-system-prompt-file "${_prompt_file}")
+	_cmd+=(--model "${_model}")
+	[ -z "${_effort}" ] || _cmd+=(--effort "$(_claude_effort)")
+	_cmd+=(--name "${_session}")
 	if [ "${_class}" = consultant ]; then
 		_claude_deny
 		_cmd+=(--no-chrome --tools "${CLAUDE_TOOLS}" --strict-mcp-config --mcp-config "${_mcp_file}"
@@ -676,7 +706,9 @@ _build_pi() {
 		_cmd+=(--append-system-prompt "${_f}")
 	done
 	[ -z "${_papers_file}" ] || _cmd+=(--append-system-prompt "${_papers_file}")
-	_cmd+=(--model "${_model}" --thinking "${_effort}" --name "${_session}")
+	_cmd+=(--model "${_model}")
+	[ -z "${_effort}" ] || _cmd+=(--thinking "${_effort}")
+	_cmd+=(--name "${_session}")
 	if [ "${_class}" = consultant ]; then
 		_cmd+=(--tools "$(_pi_tools)" --exclude-tools "${PI_EXCLUDE}")
 	fi
@@ -719,7 +751,7 @@ _report() {
 	echo "effort: ${_effort}"
 	echo "sources: ${_sources[*]}"
 	[ -z "${_papers_file}" ] || echo "papers: ${PAPERS_DIR}"
-	if [ "${_class}" = executive ]; then
+	if [ "${_class}" = executive ] && [ -z "${_in_pane}" ]; then
 		echo "command: exec ${_typed}"
 	else
 		echo "command: ${_typed}"
@@ -733,6 +765,7 @@ _report() {
 # line as its own file.  Keep the files: the pane shell reads them after this
 # script ends.
 _write_prompt() {
+	[ "${_class}" != standalone ] || return 0
 	[ "${_harness}" = claude ] || [ -n "${_papers_file}" ] || return 0
 	mkdir -p "$(dirname "${_prompt_file}")"
 	chmod 0700 "$(dirname "${_prompt_file}")"
@@ -877,10 +910,15 @@ _start_in_pane() {
 }
 
 # A dry run prints the relabel commands and starts nothing.  An executive
-# relabels, then execs.  Other classes open a new tab or window.
+# relabels, then execs.  Other classes open a new tab or window.  With
+# --in-pane nothing is relabeled, and the dry run says so.
 _launch() {
 	if [ "${_dry}" = 1 ]; then
-		if [ "${_class}" = executive ]; then _relabel; fi
+		if [ "${_class}" = executive ] && [ -z "${_in_pane}" ]; then
+			_relabel
+		elif [ -n "${_in_pane}" ]; then
+			echo 'relabel: none (--in-pane keeps the tab and workspace names)'
+		fi
 		return 0
 	fi
 	_make_papers_dir

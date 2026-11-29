@@ -389,3 +389,361 @@ def test_digest_skips_a_file_that_a_newer_one_replaces(env: dict[str, str]) -> N
     assert "homelab-2026-11-26.md" not in res.stdout
     assert "homelab-2026-11-29.md" in res.stdout
     assert "k3s-2026-11-24.md" in res.stdout
+
+
+# --- restart in place (item C3R) ------------------------------------------
+
+RESTART_STUB = '''#!/usr/bin/env python3
+"""Stateful herdr stub: /exit or /quit clears the pane's agent."""
+import json
+import os
+import sys
+
+d = os.environ["STUB_DIR"]
+args = sys.argv[1:]
+with open(os.environ["STUB_LOG"], "a") as fh:
+    fh.write(" ".join(args) + "\\n")
+
+
+def load(name):
+    with open(os.path.join(d, name)) as fh:
+        return json.load(fh)
+
+
+def save(name, data):
+    with open(os.path.join(d, name), "w") as fh:
+        json.dump(data, fh)
+
+
+def pane_file(pane):
+    return os.path.join(d, "pane-" + pane.replace(":", "_") + ".txt")
+
+
+def exists(name):
+    return os.path.exists(os.path.join(d, name))
+
+
+if args[:1] == ["__relaunch"]:
+    pane = args[args.index("--in-pane") + 1]
+    gone = load("gone.json")
+    entry = gone.pop(pane)
+    save("gone.json", gone)
+    if exists("no-resume"):
+        sys.exit(0)
+    if exists("new-id"):
+        entry["agent_session"]["value"] = "s-other"
+    data = load("agents.json")
+    data["result"]["agents"].append(entry)
+    save("agents.json", data)
+    model = open(os.path.join(d, "model.txt")).read().strip()
+    with open(pane_file(pane), "w") as fh:
+        fh.write("name: %s\\ncwd: %s\\nmodel: %s\\n" % (
+            entry["terminal_title_stripped"], entry["cwd"], model))
+    sys.exit(0)
+
+key = " ".join(args[:2])
+if key == "agent list":
+    sys.stdout.write(open(os.path.join(d, "agents.json")).read())
+elif key == "workspace list":
+    sys.stdout.write(open(os.path.join(d, "workspaces.json")).read())
+elif key == "tab list":
+    sys.stdout.write(open(os.path.join(d, "tabs.json")).read())
+elif key == "pane run" and args[3] in ("/exit", "/quit"):
+    pane = args[2]
+    if not exists("no-clear"):
+        data = load("agents.json")
+        gone = load("gone.json") if exists("gone.json") else {}
+        keep = []
+        for a in data["result"]["agents"]:
+            if a["pane_id"] == pane:
+                gone[pane] = a
+                sid = a["agent_session"]["value"]
+            else:
+                keep.append(a)
+        data["result"]["agents"] = keep
+        save("agents.json", data)
+        save("gone.json", gone)
+        printed = open(os.path.join(d, "printed.txt")).read().strip() or sid
+        flag = "--session" if a["agent"] == "pi" else "--resume"
+        with open(pane_file(pane), "w") as fh:
+            fh.write("Resume this session with:\\nx %s %s\\n" % (flag, printed))
+    print("{}")
+elif key == "pane read":
+    p = pane_file(args[2])
+    sys.stdout.write(open(p).read() if os.path.exists(p) else "")
+else:
+    print("{}")
+'''
+RELAUNCH_STUB = (
+    '#!/bin/sh\necho "$*" >> "$STUB_LOG"\nexec "$STUB_DIR/herdr" __relaunch "$@"\n'
+)
+
+
+@pytest.fixture
+def renv(env: dict[str, str]) -> dict[str, str]:
+    """The env fixture with a stateful herdr and a relaunching agent-launch."""
+    stub = Path(env["STUB_DIR"])
+    for name, body in (("herdr", RESTART_STUB), ("agent-launch", RELAUNCH_STUB)):
+        (stub / name).write_text(body)
+    (stub / "printed.txt").write_text("")
+    (stub / "model.txt").write_text("claude-opus-5-5")
+    return {**env, "COS_WAIT_S": "1", "COS_POLL_S": "0"}
+
+
+def add_agent(
+    env: dict[str, str], name: str, tab: str, harness: str = "claude", **kw: str
+) -> None:
+    """Add a session in a new tab (and workspace when it is new)."""
+    stub = Path(env["STUB_DIR"])
+    entry = agent(name, tab, sid=kw.get("sid", "s-" + name))
+    entry["agent"] = harness
+    if harness == "pi":
+        entry["agent_session"] = {
+            "kind": "path",
+            "value": f"/h/.pi/agent/sessions/x/2026-11-29T06-40_{entry['agent_session']['value']}.jsonl",
+        }
+    for fname, key, row in (
+        ("agents.json", "agents", entry),
+        ("tabs.json", "tabs", {"tab_id": tab, "label": name, "number": 1}),
+    ):
+        data = json.loads((stub / fname).read_text())
+        data["result"][key].append(row)
+        (stub / fname).write_text(json.dumps(data))
+    data = json.loads((stub / "workspaces.json").read_text())
+    ws = tab.split(":")[0]
+    if ws not in {w["workspace_id"] for w in data["result"]["workspaces"]}:
+        data["result"]["workspaces"].append(
+            {"workspace_id": ws, "label": ws, "active_tab_id": tab, "focused": False}
+        )
+        (stub / "workspaces.json").write_text(json.dumps(data))
+
+
+def set_row(env: dict[str, str], name: str, **fields: object) -> None:
+    path = Path(env["COS_STATE_DIR"]) / "manifest-live.json"
+    data = json.loads(path.read_text())
+    for row in data["sessions"]:
+        if row["session"] == name:
+            row.update(fields)
+    data["rows"] = data["sessions"]
+    path.write_text(json.dumps(data))
+
+
+def restart(
+    env: dict[str, str], name: str, *extra: str
+) -> subprocess.CompletedProcess[str]:
+    seed_notice(env, name, 120)
+    return run(env, "restart", name, "--reason", "reboot", "--cron-checked", *extra)
+
+
+def stub_log(env: dict[str, str]) -> str:
+    path = Path(env["STUB_LOG"])
+    return path.read_text() if path.exists() else ""
+
+
+def test_restart_executive_resumes_in_its_own_pane(renv: dict[str, str]) -> None:
+    run(renv, "manifest")
+    set_row(renv, "a-executive", model="opus", effort="high")
+    res = restart(renv, "a-executive", "--user-word", "restart it")
+    assert res.returncode == 0, res.stderr
+    log = stub_log(renv)
+    assert "pane run w1:p1 /exit" in log
+    assert (
+        "executive a --harness claude --model opus --effort high "
+        "--resume s-exec --in-pane w1:p1"
+    ) in log
+    assert "tab close" not in log
+    assert "pane run w1:p1 /status" in log
+    assert "pane send-keys w1:p1 enter" in log
+    acts = [r["action"] for r in records(renv)]
+    assert acts[-1] == "restart"
+    assert records(renv)[-1]["exit_code"] == 0
+    assert "verify" in acts
+
+
+def test_restart_executive_still_needs_the_users_word(renv: dict[str, str]) -> None:
+    run(renv, "manifest")
+    set_row(renv, "a-executive", model="opus", effort="high")
+    res = restart(renv, "a-executive")
+    assert res.returncode == 3
+    assert "pane run" not in stub_log(renv)
+    assert records(renv)[-1]["action"] == "refused"
+
+
+def test_restart_coordinator_keeps_its_name(renv: dict[str, str]) -> None:
+    run(renv, "manifest")
+    Path(renv["STUB_DIR"], "model.txt").write_text("claude-sonnet-5-5")
+    set_row(renv, "model-co", model="sonnet", effort="medium")
+    res = restart(renv, "model-co")
+    assert res.returncode == 0, res.stderr
+    assert (
+        "coordinator model --harness claude --model sonnet --effort medium "
+        "--name model-co --resume s-co --in-pane w1:p2"
+    ) in stub_log(renv)
+
+
+def test_restart_standalone_runs_where_it_used_to_be_printed(
+    renv: dict[str, str],
+) -> None:
+    add_agent(renv, "me-os-9e", "w3:t1")
+    run(renv, "manifest")
+    set_row(renv, "me-os-9e", model="claude-opus-5-5", effort="medium")
+    res = restart(renv, "me-os-9e")
+    assert res.returncode == 0, res.stderr
+    assert (
+        "standalone me-os-9e --harness claude --model claude-opus-5-5 "
+        "--effort medium --resume s-me-os-9e --in-pane w3:p1"
+    ) in stub_log(renv)
+
+
+def test_restart_pi_row_quits_and_resumes_with_session(renv: dict[str, str]) -> None:
+    add_agent(renv, "pi-executive", "w4:t1", harness="pi")
+    run(renv, "manifest")
+    set_row(renv, "pi-executive", model="m1", effort="high")
+    res = restart(renv, "pi-executive", "--user-word", "go")
+    assert res.returncode == 0, res.stderr
+    log = stub_log(renv)
+    assert "pane run w4:p1 /quit" in log
+    assert "/exit" not in log
+    assert "executive pi --harness pi --model m1 --effort high" in log
+    assert "--resume s-pi-executive --in-pane w4:p1" in log
+    assert "/status" not in log
+
+
+def test_restart_sole_tab_in_workspace_is_never_closed(renv: dict[str, str]) -> None:
+    add_agent(renv, "solo-co", "w5:t1")
+    run(renv, "manifest")
+    Path(renv["STUB_DIR"], "model.txt").write_text("claude-sonnet-5-5")
+    set_row(renv, "solo-co", model="sonnet", effort="medium")
+    res = restart(renv, "solo-co")
+    assert res.returncode == 0, res.stderr
+    assert "tab close" not in stub_log(renv)
+    assert "--in-pane w5:p1" in stub_log(renv)
+
+
+def test_restart_refuses_a_printed_id_that_differs(renv: dict[str, str]) -> None:
+    run(renv, "manifest")
+    set_row(renv, "model-co", model="sonnet", effort="medium")
+    Path(renv["STUB_DIR"], "printed.txt").write_text("s-someone-else")
+    res = restart(renv, "model-co")
+    assert res.returncode == 3
+    assert "s-someone-else" in res.stderr
+    assert "--in-pane" not in stub_log(renv)
+    assert records(renv)[-1]["action"] == "refused"
+
+
+def test_restart_refuses_a_working_session(renv: dict[str, str]) -> None:
+    run(renv, "manifest")
+    set_row(renv, "busy-co", model="sonnet", effort="medium")
+    res = restart(renv, "busy-co")
+    assert res.returncode == 3
+    assert "pane run" not in stub_log(renv)
+
+
+def test_restart_refuses_when_herdr_says_working_now(renv: dict[str, str]) -> None:
+    run(renv, "manifest")
+    set_row(renv, "model-co", model="sonnet", effort="medium")
+    path = Path(renv["STUB_DIR"]) / "agents.json"
+    data = json.loads(path.read_text())
+    for a in data["result"]["agents"]:
+        if a["terminal_title_stripped"] == "model-co":
+            a["agent_status"] = "working"
+    path.write_text(json.dumps(data))
+    res = restart(renv, "model-co")
+    assert res.returncode == 3
+    assert "pane run" not in stub_log(renv)
+
+
+def test_restart_never_restarts_its_own_session(renv: dict[str, str]) -> None:
+    run(renv, "manifest")
+    res = restart(renv, "chief-of-staff", "--user-word", "q")
+    assert res.returncode == 3
+    assert "pane run" not in stub_log(renv)
+
+
+def test_restart_without_a_recorded_model_is_refused(renv: dict[str, str]) -> None:
+    run(renv, "manifest")
+    res = restart(renv, "model-co")
+    assert res.returncode == 3
+    assert "model" in res.stderr
+    assert "pane run" not in stub_log(renv)
+
+
+def test_restart_fails_when_the_agent_never_leaves_the_pane(
+    renv: dict[str, str],
+) -> None:
+    run(renv, "manifest")
+    set_row(renv, "model-co", model="sonnet", effort="medium")
+    Path(renv["STUB_DIR"], "no-clear").write_text("")
+    res = restart(renv, "model-co")
+    assert res.returncode == 4
+    assert "--in-pane" not in stub_log(renv)
+    assert records(renv)[-1]["exit_code"] == 4
+
+
+def test_restart_fails_verify_when_the_session_id_changes(
+    renv: dict[str, str],
+) -> None:
+    run(renv, "manifest")
+    set_row(renv, "model-co", model="sonnet", effort="medium")
+    Path(renv["STUB_DIR"], "new-id").write_text("")
+    res = restart(renv, "model-co")
+    assert res.returncode == 4
+    assert "s-other" in res.stderr
+    assert records(renv)[-1]["action"] == "restart"
+    assert records(renv)[-1]["exit_code"] == 4
+
+
+def test_restart_fails_verify_when_the_agent_does_not_return(
+    renv: dict[str, str],
+) -> None:
+    run(renv, "manifest")
+    set_row(renv, "model-co", model="sonnet", effort="medium")
+    Path(renv["STUB_DIR"], "no-resume").write_text("")
+    res = restart(renv, "model-co")
+    assert res.returncode == 4
+
+
+def test_restart_fails_verify_when_status_shows_another_model(
+    renv: dict[str, str],
+) -> None:
+    run(renv, "manifest")
+    set_row(renv, "model-co", model="sonnet", effort="medium")
+    res = restart(renv, "model-co")
+    assert res.returncode == 4
+    assert "model" in res.stderr
+
+
+def test_restart_flags_fill_a_row_without_model(renv: dict[str, str]) -> None:
+    Path(renv["STUB_DIR"], "model.txt").write_text("claude-sonnet-5-5")
+    run(renv, "manifest")
+    res = restart(renv, "model-co", "--model", "sonnet", "--effort", "medium")
+    assert res.returncode == 0, res.stderr
+    assert "--model sonnet --effort medium" in stub_log(renv)
+    launch = next(r for r in records(renv) if r["action"] == "restart-launch")
+    assert launch["model_from"] == "flag"
+    assert launch["effort_from"] == "flag"
+
+
+def test_restart_flag_that_differs_from_the_row_is_refused(
+    renv: dict[str, str],
+) -> None:
+    run(renv, "manifest")
+    set_row(renv, "model-co", model="sonnet", effort="medium")
+    res = restart(renv, "model-co", "--model", "opus")
+    assert res.returncode == 2
+    assert "differs" in res.stderr
+    assert "pane run" not in stub_log(renv)
+
+
+def test_restart_standalone_with_model_flag_and_no_effort(
+    renv: dict[str, str],
+) -> None:
+    add_agent(renv, "reformer-x", "w6:t1")
+    run(renv, "manifest")
+    res = restart(renv, "reformer-x", "--model", "claude-opus-5-5")
+    assert res.returncode == 0, res.stderr
+    log = stub_log(renv)
+    assert (
+        "standalone reformer-x --harness claude --model claude-opus-5-5 --resume" in log
+    )
+    assert "--effort" not in log.split("standalone")[1]

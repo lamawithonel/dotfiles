@@ -35,6 +35,7 @@ setup() {
 	export TMPDIR="${T}/tmp"
 	export XDG_DATA_HOME="${T}/data"
 	export XDG_CACHE_HOME="${T}/cache"
+	export XDG_STATE_HOME="${T}/state"
 	export AGENT_LAUNCH_CLASS_DIR="${T}/classes"
 	export AGENT_LAUNCH_AMEND_DIR="${T}/amend"
 	export AGENT_LAUNCH_CLAUDE="${T}/bin/claude"
@@ -604,4 +605,88 @@ _not_has() { ! grep -qE -- "$1" "${STUB_LOG}"; }
 	run "${AL}" coordinator alpha-new --model sonnet --effort medium
 	[ "$status" -ne 0 ]
 	[[ "$output" == *'already open'* ]]
+}
+
+# --in-pane resumes (item C3R): the prompt file survives a tmp clean, a dry
+# run prints no relabel, a standalone session and a pinned name resume.
+
+@test "prompt file: lives under XDG_STATE_HOME, not TMPDIR" {
+	_tab wA wA:t9 alpha-new-co shell
+	run "${AL}" coordinator alpha-new --in-pane wA:t9-p --model sonnet --effort medium
+	[ "$status" -eq 0 ]
+	_f="${T}/state/agents/agent-launch/prompts/alpha-new-co.prompt.md"
+	[ -f "${_f}" ]
+	grep -q 'COORDINATOR RULES' "${_f}"
+	grep -q -- "--append-system-prompt-file ${_f} " "${STUB_LOG}"
+	[ ! -e "${T}/tmp/agent-launch-$(id -u)" ]
+}
+
+@test "prompt file: a resume writes it again after a clean" {
+	_tab wA wA:t9 alpha-new-co shell
+	"${AL}" coordinator alpha-new --in-pane wA:t9-p --model sonnet --effort medium
+	rm -rf "${T}/state"
+	run "${AL}" coordinator alpha-new --in-pane wA:t9-p --model sonnet --effort medium --resume id-x
+	[ "$status" -eq 0 ]
+	[ -s "${T}/state/agents/agent-launch/prompts/alpha-new-co.prompt.md" ]
+}
+
+@test "dry run with --in-pane prints no relabel for an executive" {
+	run "${AL}" executive alpha --in-pane wA:t9-p --model opus --effort high --dry-run
+	[ "$status" -eq 0 ]
+	[[ "$output" != *'relabel: herdr'* ]]
+	[[ "$output" == *'relabel: none'* ]]
+	[[ "$output" != *'command: exec'* ]]
+}
+
+@test "dry run without --in-pane still prints the executive relabel" {
+	run "${AL}" executive alpha --model opus --effort high --dry-run
+	[ "$status" -eq 0 ]
+	[[ "$output" == *'relabel: herdr tab rename wB:self executive'* ]]
+}
+
+@test "in-pane: an executive resume is typed, never relabeled or exec'd" {
+	run "${AL}" executive alpha --in-pane wA:t9-p --model opus --effort high --resume id-ae
+	[ "$status" -eq 0 ]
+	grep -q '^herdr pane run wA:t9-p .*--resume id-ae' "${STUB_LOG}"
+	! grep -q 'herdr tab rename\|herdr workspace rename' "${STUB_LOG}"
+}
+
+@test "standalone: resumes in a pane with the name, model, effort, and no class file" {
+	run "${AL}" standalone me-os-9e --in-pane wA:t9-p --model claude-opus-5-5 --effort medium --resume id-s
+	[ "$status" -eq 0 ]
+	_line="$(grep '^herdr pane run wA:t9-p ' "${STUB_LOG}")"
+	[[ "${_line}" == *'--model claude-opus-5-5'*'--effort medium'*'--name me-os-9e'*'--resume id-s' ]]
+	[[ "${_line}" != *'--append-system-prompt-file'* ]]
+	! grep -q 'herdr tab create' "${STUB_LOG}"
+}
+
+@test "standalone: needs --in-pane and --resume" {
+	run "${AL}" standalone me-os-9e --model claude-opus-5-5 --resume id-s
+	[ "$status" -eq 2 ]
+	run "${AL}" standalone me-os-9e --in-pane wA:t9-p --model claude-opus-5-5
+	[ "$status" -eq 2 ]
+}
+
+@test "standalone: a Pi resume uses --session" {
+	run "${AL}" standalone pi-solo --harness pi --in-pane wA:t9-p --model m1 --effort high --resume 01a22608
+	[ "$status" -eq 0 ]
+	grep -q '^herdr pane run wA:t9-p .*--name pi-solo --session 01a22608' "${STUB_LOG}"
+}
+
+@test "--name pins the session name of a numbered consultant resume" {
+	run "${AL}" consultant alpha --in-pane wA:t9-p --name alpha-consultant-7 --model opus --effort high --resume id-c
+	[ "$status" -eq 0 ]
+	grep -q '^herdr pane run wA:t9-p .*--name alpha-consultant-7 .*--resume id-c' "${STUB_LOG}"
+}
+
+@test "--name without --in-pane exits 2" {
+	run "${AL}" consultant alpha --name alpha-consultant-7 --model opus --effort high
+	[ "$status" -eq 2 ]
+}
+
+@test "a resumed coordinator keeps its opus model without a charter line" {
+	run "${AL}" coordinator alpha-new --in-pane wA:t9-p --model opus --effort high --resume id-co
+	[ "$status" -eq 0 ]
+	run "${AL}" coordinator alpha-new --in-pane wA:t9-p --model opus --effort high
+	[ "$status" -eq 2 ]
 }
