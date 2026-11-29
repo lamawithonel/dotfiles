@@ -136,7 +136,7 @@ class LogDispatchTests(unittest.TestCase):
     def test_claude_in_a_pane_is_logged(self) -> None:
         cmd = "herdr pane run -- claude --model sonnet --effort high -p hi"
         recs = self.send("Bash", command=cmd)
-        self.assertEqual(recs[0]["harness"], "claude")
+        self.assertEqual(recs[0]["harness"], "claude-code")
         self.assertEqual((recs[0]["model"], recs[0]["effort"]), ("sonnet", "high"))
 
     def test_shell_punctuation_after_a_value_is_not_logged(self) -> None:
@@ -214,8 +214,68 @@ class LogDispatchTests(unittest.TestCase):
     def test_bash_dispatch_gets_no_served_fields(self) -> None:
         rec = self.send("Bash", command=PI_CMD)[0]
         self.assertEqual(
-            set(rec), {"ts", "session_id", "tool", "harness", "model", "effort"}
+            set(rec),
+            {
+                "ts",
+                "session_id",
+                "tool",
+                "harness",
+                "model",
+                "model_canonical",
+                "effort",
+            },
         )
+
+    def test_quoted_documentation_string_is_not_logged(self) -> None:
+        for cmd in (
+            'echo "pi --model foo --thinking low"',
+            "grep -n 'claude --model sonnet --effort high' notes.md",
+            "echo pi --model foo --thinking low",
+        ):
+            self.assertEqual(self.send("Bash", command=cmd), [], cmd)
+
+    def test_template_variable_values_are_not_logged(self) -> None:
+        for cmd in (
+            'claude --model sonnet --effort "{e}"',
+            "claude --model sonnet --effort $EFFORT",
+            "pi --model $MODEL --thinking low",
+            "pi --model foo/bar --thinking turbo",
+        ):
+            self.assertEqual(self.send("Bash", command=cmd), [], cmd)
+
+    def test_harness_is_canonical(self) -> None:
+        self.send("Bash", command="claude --model sonnet --effort high -p hi")
+        self.send("Bash", command=PI_CMD)
+        recs = self.send(
+            "Bash", command="pi --model llama-swap/qwen-bulk --thinking low"
+        )
+        self.assertEqual([r["harness"] for r in recs], ["claude-code", "pi", "local"])
+        self.assertTrue({r["harness"] for r in recs} <= {"claude-code", "pi", "local"})
+
+    def test_alias_and_canonical_model_are_both_logged(self) -> None:
+        rec = self.send("Agent", model="anthropic/claude-fable-5-2[1m]", effort="high")[
+            0
+        ]
+        self.assertEqual(rec["model"], "anthropic/claude-fable-5-2[1m]")
+        self.assertEqual(rec["model_canonical"], "claude-fable-5-2")
+
+    def test_domain_and_purpose_tags_are_logged(self) -> None:
+        rec = self.send(
+            "Agent",
+            model="sonnet",
+            effort="medium",
+            prompt="purpose: audit\ndomain: lamadist\nreview it",
+        )[0]
+        self.assertEqual((rec["purpose"], rec["domain"]), ("audit", "lamadist"))
+        rec = self.send(
+            "Agent", model="sonnet", effort="medium", prompt="purpose: bogus"
+        )[-1]
+        self.assertNotIn("purpose", rec)
+
+    def test_workflow_call_is_logged_once(self) -> None:
+        recs = self.send("Workflow", script="x")
+        self.assertEqual(len(recs), 1)
+        self.assertEqual((recs[0]["tool"], recs[0]["model"]), ("Workflow", "workflow"))
 
     def test_appends_to_existing_log(self) -> None:
         self.send("Agent", model="haiku", effort="low")

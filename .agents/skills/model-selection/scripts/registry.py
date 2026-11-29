@@ -6,6 +6,7 @@ module, so a band or a repriced cost means the same thing everywhere.
 Registry JSON is untyped at this boundary, hence the `Any` mappings.
 """
 
+import fnmatch
 import json
 import re
 from collections.abc import Iterable, Mapping
@@ -50,15 +51,16 @@ def canonical_id(model_id: str) -> str:
 def is_mythos(model_id: str, entries: Iterable[str]) -> bool:
     """Whether a policy `mythos` entry names the model.
 
-    An entry is an exact ID, or a family that ends in `*`
-    (`anthropic/claude-fable-*`): the family covers every later version
-    with no edit to the policy.
+    An entry is an exact ID, or a family with a `*` wildcard
+    (`anthropic/claude-fable-*`, `openai/gpt-6*astra*`): the family covers
+    every later version with no edit to the policy.  Matching is fnmatch on
+    the canonical spellings, so `gpt-6.2-astra` matches `gpt-6*astra*`.
     """
     have = canonical_id(model_id)
     for entry in entries:
         want = canonical_id(entry)
-        if want.endswith("*"):
-            if have.startswith(want[:-1]):
+        if "*" in want:
+            if fnmatch.fnmatchcase(have, want):
                 return True
         elif have == want:
             return True
@@ -123,6 +125,29 @@ def repriced_cost(
     if at_channel is None or not at_aa:
         return None
     return index_cost * at_channel / at_aa
+
+
+def cache_weighted(
+    price: Json | None, cache: Json | None, policy: Json
+) -> float | None:
+    """USD per 1M tokens for a cache-heavy agent workload, or None.
+
+    Weights come from `policy.cost.cache_weights` (read, write, output
+    shares).  A missing cache price defaults to 0.1x input for a read and
+    1.25x input for a write.  With no weights in the policy the caller keeps
+    the blended price.
+    """
+    weights = policy.get("cost", {}).get("cache_weights")
+    if not weights or not price:
+        return None
+    inp, out = price.get("input"), price.get("output")
+    if inp is None or out is None:
+        return None
+    read = (cache or {}).get("read")
+    write = (cache or {}).get("write")
+    read = 0.1 * inp if read is None else read
+    write = 1.25 * inp if write is None else write
+    return weights["read"] * read + weights["write"] * write + weights["output"] * out
 
 
 def vendor_of(reg: Json, model_id: str) -> str:

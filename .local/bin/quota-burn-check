@@ -1,0 +1,313 @@
+#!/usr/bin/env python3
+"""quota-burn-check: price today's Claude Code token use and set a burn status.
+
+Zero LLM tokens.  Reads the session transcripts under ~/.claude/projects
+(JSONL, including subagents), sums the assistant `usage` blocks per UTC day
+and model, and prices them at the USD per 1M token rates in
+~/.agents/model-benchmarks.json (cache reads at 0.1x the input rate, cache
+creation at 1.25x).  The sum is "API-equivalent": what the same tokens would
+cost at list price, not what the subscription bills.
+
+Status, highest first:
+
+  rate-limited  a synthetic API-error "limit reached" message in the last 6
+                hours
+  overflow-zdr  daily API-equivalent >= $650: send non-interactive workers
+                to Pi plus OpenRouter ZDR (`pi-dispatch`)
+  warn          daily API-equivalent >= $500
+  ok            below $500
+
+The weekly Pi plus OpenRouter ZDR spend target is $35 (reported, not read).
+
+Transcripts total gigabytes, so the scan is incremental: byte offsets and
+per-day sums live in a cache file, and each run reads only new bytes within a
+time budget (default 1.5 s).  A cold run may stop early and report
+`"partial": true`; the next run resumes.  `--dry-run` prints the report and
+leaves quota-state.json alone.  The cache is rebuildable and may be deleted.
+
+Usage: quota-burn-check [--dry-run] [--projects DIR] [--registry FILE]
+       [--state FILE] [--cache FILE] [--budget SECONDS] [--now ISO]
+"""
+
+import argparse
+import json
+import os
+import re
+import sys
+import time
+from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime, timedelta
+from typing import Any, Final
+
+WARN_USD: Final = 500.0
+OVERFLOW_USD: Final = 650.0
+WEEKLY_ZDR_TARGET_USD: Final = 35.0
+LIMIT_WINDOW_HOURS: Final = 6
+READ_MULT: Final = 0.1
+WRITE_MULT: Final = 1.25
+CHUNK: Final = 4 * 1024 * 1024
+USAGE_SPAN: Final = 700
+
+MODEL: Final = re.compile(rb'"model":"([^"]+)"')
+MSG_ID: Final = re.compile(rb'"id":"(msg_[^"]+)"')
+STAMP: Final = re.compile(rb'"timestamp":"(\d{4}-\d\d-\d\dT[\d:.]+Z?)"')
+SYNTHETIC: Final = b'"model":"<synthetic>"'
+API_ERROR: Final = b'"isApiErrorMessage":true'
+LIMIT: Final = re.compile(rb"(weekly|usage|rate)[ _]limit", re.IGNORECASE)
+FIELDS: Final = (
+    ("input", re.compile(rb'"input_tokens":(\d+)')),
+    ("output", re.compile(rb'"output_tokens":(\d+)')),
+    ("read", re.compile(rb'"cache_read_input_tokens":(\d+)')),
+    ("write", re.compile(rb'"cache_creation_input_tokens":(\d+)')),
+)
+
+type Json = dict[str, Any]
+
+
+def default_paths(env: Mapping[str, str]) -> dict[str, str]:
+    home = env.get("HOME") or os.path.expanduser("~")
+    state = env.get("XDG_STATE_HOME") or f"{home}/.local/state"
+    cache = env.get("XDG_CACHE_HOME") or f"{home}/.cache"
+    return {
+        "projects": f"{home}/.claude/projects",
+        "registry": f"{home}/.agents/model-benchmarks.json",
+        "state": f"{home}/.local/state/agents/quota-state.json"
+        if not env.get("XDG_STATE_HOME")
+        else f"{state}/agents/quota-state.json",
+        "cache": f"{cache}/agents/quota-burn-check.json",
+    }
+
+
+def canonical(model: str) -> str:
+    name = re.sub(r"\[[^\]]*\]$|:[^/]*$", "", model.strip().lower())
+    for prefix in ("anthropic/", "openrouter/"):
+        name = name.removeprefix(prefix)
+    return name.replace(".", "-")
+
+
+def load_prices(path: str) -> tuple[dict[str, tuple[float, float]], Json]:
+    """Canonical model name to (input, output) USD per 1M, plus policy.quota."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            reg = json.load(f)
+    except (OSError, ValueError):
+        return {}, {}
+    prices: dict[str, tuple[float, float]] = {}
+    for mid, model in reg.get("models", {}).items():
+        price = model.get("pricing") or {}
+        if price.get("input") is not None and price.get("output") is not None:
+            prices[canonical(mid)] = (float(price["input"]), float(price["output"]))
+    return prices, reg.get("policy", {}).get("quota", {})
+
+
+def read_json(path: str) -> Json:
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def write_json(path: str, data: Json) -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = f"{path}.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2, sort_keys=True)
+        f.write("\n")
+    os.replace(tmp, path)
+
+
+def parse_line(line: bytes) -> tuple[str, str, str | None, list[int]] | None:
+    """(day, model, message id, [input, output, read, write]) or None."""
+    at = line.find(b'"usage":{')
+    if at < 0:
+        return None
+    model, stamp = MODEL.search(line), STAMP.search(line)
+    if not model or not stamp:
+        return None
+    span = line[at : at + USAGE_SPAN]
+    counts = [int(m.group(1)) if (m := rx.search(span)) else 0 for _, rx in FIELDS]
+    ident = MSG_ID.search(line)
+    return (
+        stamp.group(1)[:10].decode(),
+        model.group(1).decode(),
+        ident.group(1).decode() if ident else None,
+        counts,
+    )
+
+
+def add(days: Json, day: str, model: str, counts: Sequence[int], sign: int = 1) -> None:
+    row = days.setdefault(day, {}).setdefault(model, [0, 0, 0, 0])
+    for i, n in enumerate(counts):
+        row[i] += sign * n
+
+
+def scan_file(path: str, st: Json, days: Json, deadline: float) -> bool:
+    """Read the new bytes of one file; True when it reached the end."""
+    try:
+        size = os.stat(path).st_size
+        offset = int(st.get("offset", 0))
+        if size < offset:
+            offset, st["last"] = 0, None
+        with open(path, "rb") as f:
+            f.seek(offset)
+            while offset < size:
+                chunk = f.read(CHUNK)
+                end = chunk.rfind(b"\n") + 1
+                if end == 0 and offset + len(chunk) < size:
+                    end = len(chunk)  # one line larger than a chunk
+                elif end == 0:
+                    break  # a partial last line; read it next run
+                for line in chunk[:end].split(b"\n"):
+                    handle_line(line, st, days)
+                offset += end
+                f.seek(offset)
+                st["offset"] = offset
+                if time.monotonic() > deadline:
+                    return offset >= size
+    except OSError:
+        return True
+    st["offset"] = offset
+    return True
+
+
+def handle_line(line: bytes, st: Json, days: Json) -> None:
+    if SYNTHETIC in line and API_ERROR in line and LIMIT.search(line):
+        stamp = STAMP.search(line)
+        if stamp:
+            st["limit_at"] = max(st.get("limit_at", ""), stamp.group(1).decode())
+    row = parse_line(line)
+    if row is None:
+        return
+    day, model, ident, counts = row
+    last = st.get("last")
+    if ident and last and last[0] == ident:  # a streamed repeat: the last wins
+        add(days, last[1], last[2], last[3], -1)
+    add(days, day, model, counts)
+    st["last"] = [ident, day, model, counts]
+
+
+def recent_files(projects: str, since: float) -> list[str]:
+    found: list[tuple[float, str]] = []
+    for root, _dirs, names in os.walk(projects):
+        for name in names:
+            if name.endswith(".jsonl"):
+                path = os.path.join(root, name)
+                try:
+                    mtime = os.stat(path).st_mtime
+                except OSError:
+                    continue
+                if mtime >= since:
+                    found.append((mtime, path))
+    return [p for _, p in sorted(found, reverse=True)]
+
+
+def price(days: Json, prices: Mapping[str, tuple[float, float]], keep: set[str]):
+    """USD per day, plus the tokens that no registry model priced."""
+    usd: dict[str, float] = {}
+    unpriced = 0
+    for day, models in days.items():
+        if day not in keep:
+            continue
+        for model, (inp, out, read, write) in models.items():
+            rate = prices.get(canonical(model))
+            if rate is None:
+                unpriced += inp + out + read + write
+                continue
+            cost = (
+                inp * rate[0]
+                + out * rate[1]
+                + read * rate[0] * READ_MULT
+                + write * rate[0] * WRITE_MULT
+            ) / 1e6
+            usd[day] = usd.get(day, 0.0) + cost
+    return usd, unpriced
+
+
+def decide(daily: float, limited: bool, warn: float, overflow: float) -> str:
+    if limited:
+        return "rate-limited"
+    if daily >= overflow:
+        return "overflow-zdr"
+    return "warn" if daily >= warn else "ok"
+
+
+def run(ns: argparse.Namespace, env: Mapping[str, str]) -> Json:
+    started = time.monotonic()
+    now = datetime.fromisoformat(ns.now) if ns.now else datetime.now(UTC)
+    today = now.strftime("%Y-%m-%d")
+    week = {(now - timedelta(days=n)).strftime("%Y-%m-%d") for n in range(7)}
+    prices, quota = load_prices(ns.registry)
+    warn = float(quota.get("warn_usd_per_day", WARN_USD))
+    overflow = float(quota.get("overflow_zdr_usd_per_day", OVERFLOW_USD))
+    cache = read_json(ns.cache)
+    days: Json = cache.get("days", {})
+    files: Json = cache.get("files", {})
+    deadline = started + ns.budget
+    partial = False
+    since = (now - timedelta(days=7)).timestamp()
+    scanned = 0
+    for path in recent_files(ns.projects, since):
+        st = files.setdefault(path, {})
+        if not scan_file(path, st, days, deadline):
+            partial = True
+            break
+        scanned += 1
+    live = {p for p in files if os.path.exists(p)}
+    files = {p: v for p, v in files.items() if p in live}
+    days = {d: m for d, m in days.items() if d >= min(week)}
+    limit_at = max((v.get("limit_at", "") for v in files.values()), default="")
+    limited = False
+    if limit_at:
+        seen = datetime.fromisoformat(limit_at)
+        limited = now - seen <= timedelta(hours=LIMIT_WINDOW_HOURS)
+    usd, unpriced = price(days, prices, week)
+    daily = round(usd.get(today, 0.0), 2)
+    out = {
+        "status": decide(daily, limited, warn, overflow),
+        "daily_api_eq_usd": daily,
+        "weekly_api_eq_usd": round(sum(usd.values()), 2),
+        "day": today,
+        "thresholds": {"warn_usd_per_day": warn, "overflow_zdr_usd_per_day": overflow},
+        "weekly_zdr_target_usd": WEEKLY_ZDR_TARGET_USD,
+        "route_workers_to": "pi-zdr" if daily >= overflow or limited else None,
+        "rate_limited_at": limit_at or None,
+        "unpriced_tokens": unpriced,
+        "files_scanned": scanned,
+        "partial": partial,
+        "elapsed_s": round(time.monotonic() - started, 3),
+        "checked_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+    try:
+        write_json(ns.cache, {"days": days, "files": files})
+        if not ns.dry_run:
+            write_json(ns.state, out)
+    except OSError as err:
+        print(f"quota-burn-check: warning: cannot write state: {err}", file=sys.stderr)
+    return out
+
+
+def build_parser(paths: Mapping[str, str]) -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
+    p.add_argument(
+        "--dry-run", action="store_true", help="do not write quota-state.json"
+    )
+    for name in ("projects", "registry", "state", "cache"):
+        p.add_argument(f"--{name}", default=paths[name])
+    p.add_argument("--budget", type=float, default=1.5, help="scan seconds")
+    p.add_argument("--now", help="ISO time override, for tests")
+    return p
+
+
+def main(
+    argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
+) -> int:
+    env = os.environ if env is None else env
+    ns = build_parser(default_paths(env)).parse_args(argv)
+    print(json.dumps(run(ns, env), indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

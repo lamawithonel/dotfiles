@@ -60,12 +60,12 @@ MALFORMED_REASON = (
     "model check fails closed."
 )
 RULING = (
-    '<org:ruling><org:decision>Restart brand-executive on Fable at '
-    'xhigh.</org:decision></org:ruling>\n'
+    "<org:ruling><org:decision>Restart brand-executive on Fable at "
+    "xhigh.</org:decision></org:ruling>\n"
 )
 FREEZE = (
-    '<org:ruling><org:decision>Freeze every mythos-band dispatch (fable) '
-    'that no ruling authorizes.</org:decision></org:ruling>\n'
+    "<org:ruling><org:decision>Freeze every mythos-band dispatch (fable) "
+    "that no ruling authorizes.</org:decision></org:ruling>\n"
 )
 
 

@@ -37,6 +37,10 @@ Choose the lowest band that gets it right the first time.
 
 - Send a package to `haiku` when it is read-only, touches three files
   or fewer, and has an answer the dispatcher can check.
+- A metered profile (`pi-zdr`) ranks by score per cache-weighted token
+  cost (90% read, 8% write, 2% output).  It picks only models with a
+  fresh live `zdr_verified` flag for Zero Data Retention (ZDR), and it
+  fails closed without one.
 - Add at most one specialty tag with `--tag`: `design`, `3d`, `math`,
   `writing`, `eq`, `long-horizon`, `cyber`, `medical`, or `business`.
 - Add at most one language group with `--lang`: `multilingual`,
@@ -122,6 +126,11 @@ Details: `references/scoring.md`.
   the brief when the effort matches.
 - Bulk work from Claude Code stays on the subscription (zero marginal
   cost).
+- Send autoresearch, eval loops, multi-round reviews, and overflow
+  workers to Pi with OpenRouter ZDR (target: at most $35 a week).
+  `~/.local/bin/quota-burn-check` alerts at $500 a day
+  (API-equivalent).  At $650 a day it reports `overflow-zdr`: send
+  non-interactive workers to Pi ZDR.
 
 Rules for each harness: `references/effort.md`.
 
@@ -144,10 +153,11 @@ Rules for each harness: `references/effort.md`.
   above.
 - Give a one-line reason for every `opus`-or-above dispatch.
 - Run `score.py --mix [--session ID] [--days N]` to see the measured
-  mix.  It needs the log-dispatch hook.  The log holds the alias that
-  you requested.  A fallback model can answer instead: the hook also
-  logs the model that answered (`served_model`), and `--mix` counts
-  that model and reports how many lines it did this for (`served`).
+  mix.  `--mix` weights by tokens and counts parent sessions, Mythos
+  rows, and Workflow completions.  The log holds the alias you
+  requested.  `~/.claude/hooks/log-subagent-stop.py` adds the model
+  that answered (`served_model`) and any `system/model_fallback`
+  event.  `--mix` counts the served model (`served`).
 - Run `~/.agents/skills/model-selection/scripts/token-share.py
   [--session ID] [--days N]` to see tokens by model, including inline
   work that the dispatch log cannot see.

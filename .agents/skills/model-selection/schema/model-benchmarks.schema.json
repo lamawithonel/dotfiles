@@ -119,8 +119,23 @@
                 "input": { "type": "number", "minimum": 0 },
                 "output": { "type": "number", "minimum": 0 }
               }
-            }
+            },
+            "cache_weights": {
+              "type": "object",
+              "required": ["read", "write", "output"],
+              "properties": {
+                "read": { "type": "number", "minimum": 0 },
+                "write": { "type": "number", "minimum": 0 },
+                "output": { "type": "number", "minimum": 0 }
+              }
+            },
+            "cache_cap_per_mtok": { "type": "number", "minimum": 0 }
           }
+        },
+        "zdr": {
+          "type": "object",
+          "required": ["fresh_days"],
+          "properties": { "fresh_days": { "type": "integer", "minimum": 0 } }
         },
         "stale_days": { "type": "integer", "minimum": 0 },
         "age_out_days": { "type": "integer", "minimum": 0 },
@@ -220,14 +235,23 @@
         },
         "boards": { "type": "object", "additionalProperties": { "$ref": "#/$defs/board" } },
         "last_seen": { "type": "object", "additionalProperties": { "$ref": "#/$defs/date" } },
-        "match": { "type": "object" }
+        "match": { "type": "object" },
+        "zdr_verified": { "type": "boolean" },
+        "zdr_checked_at": { "$ref": "#/$defs/datetime" },
+        "cache_pricing": {
+          "type": "object",
+          "properties": {
+            "read": { "type": "number", "minimum": 0 },
+            "write": { "type": "number", "minimum": 0 }
+          }
+        }
       }
     },
     "roster_entry": {
       "type": "object",
       "required": ["harness", "enabled", "model_ref", "model_param", "rosters"],
       "properties": {
-        "harness": { "enum": ["claude-code", "pi"] },
+        "harness": { "enum": ["claude-code", "pi", "local"] },
         "enabled": { "type": "boolean" },
         "model_ref": { "type": ["string", "null"] },
         "model_param": { "type": ["string", "null"] },
@@ -258,7 +282,10 @@
           "additionalProperties": {
             "type": "object",
             "required": ["healthy"],
-            "properties": { "healthy": { "type": "boolean" } }
+            "properties": {
+              "healthy": { "type": "boolean" },
+              "health_url": { "type": "string" }
+            }
           }
         },
         "herdr": { "type": "string" },

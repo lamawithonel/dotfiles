@@ -74,7 +74,29 @@
             "type": "command"
           }
         ],
-        "matcher": "Agent|Bash"
+        "matcher": "Agent|Bash|Workflow"
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "command": "/home/lucas/.claude/hooks/log-subagent-stop.py",
+            "timeout": 10,
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "command": "/home/lucas/.claude/hooks/log-subagent-stop.py",
+            "timeout": 10,
+            "type": "command"
+          }
+        ]
       }
     ],
     "WorktreeCreate": [

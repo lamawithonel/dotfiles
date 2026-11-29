@@ -734,7 +734,8 @@
         "arena_spanish": "2026-11-29",
         "arena_webdev": "2026-11-29",
         "design_arena": "2026-11-29",
-        "openrouter": "2026-11-29"
+        "openrouter": "2026-11-29",
+        "openrouter_zdr": "2026-11-29"
       },
       "match": {
         "aa_slug": "claude-fable-5-1",
@@ -870,7 +871,9 @@
           }
         }
       },
-      "vendor": "anthropic"
+      "vendor": "anthropic",
+      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_verified": false
     },
     "anthropic/claude-fable-5-2[1m]": {
       "aa_pricing": {
@@ -949,7 +952,8 @@
         "arena_spanish": "2026-11-29",
         "arena_webdev": "2026-11-29",
         "design_arena": "2026-11-29",
-        "openrouter": "2026-11-29"
+        "openrouter": "2026-11-29",
+        "openrouter_zdr": "2026-11-29"
       },
       "match": {
         "aa_slug": "claude-fable-5-2",
@@ -1080,7 +1084,9 @@
           }
         }
       },
-      "vendor": "anthropic"
+      "vendor": "anthropic",
+      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_verified": false
     },
     "anthropic/claude-haiku-4.5": {
       "aa_pricing": null,
@@ -1100,12 +1106,17 @@
           "votes": null
         }
       },
+      "cache_pricing": {
+        "read": 0.1,
+        "write": 1.25
+      },
       "display_name": null,
       "last_seen": {
         "design_arena": "2026-11-29",
         "eq_bench": "2026-11-29",
         "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29"
+        "openrouter_key": "2026-11-29",
+        "openrouter_zdr": "2026-11-29"
       },
       "match": {
         "aa_slug": "claude-haiku-4-5",
@@ -1124,7 +1135,9 @@
       },
       "provider": "anthropic",
       "variants": {},
-      "vendor": "anthropic"
+      "vendor": "anthropic",
+      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_verified": true
     },
     "anthropic/claude-haiku-5.5": {
       "aa_pricing": {
@@ -1231,6 +1244,10 @@
           "votes": null
         }
       },
+      "cache_pricing": {
+        "read": 0.01,
+        "write": 0.125
+      },
       "display_name": "Claude Haiku 5.5 (Max)",
       "last_seen": {
         "aa_free": "2026-11-29",
@@ -1252,7 +1269,8 @@
         "arena_webdev": "2026-11-29",
         "design_arena": "2026-11-29",
         "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29"
+        "openrouter_key": "2026-11-29",
+        "openrouter_zdr": "2026-11-29"
       },
       "match": {
         "aa_slug": "claude-haiku-5-5",
@@ -1388,7 +1406,9 @@
           }
         }
       },
-      "vendor": "anthropic"
+      "vendor": "anthropic",
+      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_verified": true
     },
     "anthropic/claude-opus-5": {
       "aa_pricing": {
@@ -1495,6 +1515,10 @@
           "votes": null
         }
       },
+      "cache_pricing": {
+        "read": 0.5,
+        "write": 6.25
+      },
       "display_name": "Claude Opus 5 (Adaptive Reasoning, Max Effort)",
       "last_seen": {
         "aa_free": "2026-11-29",
@@ -1513,7 +1537,8 @@
         "design_arena": "2026-11-29",
         "eq_bench": "2026-11-29",
         "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29"
+        "openrouter_key": "2026-11-29",
+        "openrouter_zdr": "2026-11-29"
       },
       "match": {
         "aa_slug": "claude-opus-5",
@@ -1647,7 +1672,9 @@
           }
         }
       },
-      "vendor": "anthropic"
+      "vendor": "anthropic",
+      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_verified": true
     },
     "anthropic/claude-opus-5.5": {
       "aa_pricing": {
@@ -1761,6 +1788,10 @@
           "votes": null
         }
       },
+      "cache_pricing": {
+        "read": 0.2,
+        "write": 5.0
+      },
       "display_name": "Claude Opus 5.5 (Max, Default Fallback)",
       "last_seen": {
         "aa_free": "2026-11-29",
@@ -1784,7 +1815,8 @@
         "design_arena": "2026-11-29",
         "eq_bench": "2026-11-29",
         "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29"
+        "openrouter_key": "2026-11-29",
+        "openrouter_zdr": "2026-11-29"
       },
       "match": {
         "aa_slug": "claude-opus-5-5",
@@ -1920,7 +1952,9 @@
           }
         }
       },
-      "vendor": "anthropic"
+      "vendor": "anthropic",
+      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_verified": true
     },
     "anthropic/claude-sonnet-5": {
       "aa_pricing": {
@@ -2027,6 +2061,10 @@
           "votes": null
         }
       },
+      "cache_pricing": {
+        "read": 0.2,
+        "write": 2.5
+      },
       "display_name": "Claude Sonnet 5 (Adaptive Reasoning, Max Effort)",
       "last_seen": {
         "aa_free": "2026-11-09",
@@ -2045,7 +2083,8 @@
         "design_arena": "2026-11-29",
         "eq_bench": "2026-11-29",
         "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29"
+        "openrouter_key": "2026-11-29",
+        "openrouter_zdr": "2026-11-29"
       },
       "match": {
         "aa_slug": "claude-sonnet-5",
@@ -2202,7 +2241,9 @@
           }
         }
       },
-      "vendor": "anthropic"
+      "vendor": "anthropic",
+      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_verified": true
     },
     "anthropic/claude-sonnet-5.5": {
       "aa_pricing": {
@@ -2309,6 +2350,10 @@
           "votes": null
         }
       },
+      "cache_pricing": {
+        "read": 0.1,
+        "write": 2.5
+      },
       "display_name": "Claude Sonnet 5.5 (Max, Default Fallback)",
       "last_seen": {
         "aa_free": "2026-11-29",
@@ -2330,7 +2375,8 @@
         "arena_webdev": "2026-11-29",
         "design_arena": "2026-11-29",
         "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29"
+        "openrouter_key": "2026-11-29",
+        "openrouter_zdr": "2026-11-29"
       },
       "match": {
         "aa_slug": "claude-sonnet-5-5",
@@ -2466,7 +2512,9 @@
           }
         }
       },
-      "vendor": "anthropic"
+      "vendor": "anthropic",
+      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_verified": true
     },
     "deepseek/deepseek-v4-flash-0731": {
       "aa_pricing": {
@@ -2482,12 +2530,16 @@
           "votes": null
         }
       },
+      "cache_pricing": {
+        "read": 0.05
+      },
       "display_name": "DeepSeek V4 Flash 0731 (Reasoning, Max Effort)",
       "last_seen": {
         "aa_free": "2026-11-09",
         "design_arena": "2026-11-29",
         "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29"
+        "openrouter_key": "2026-11-29",
+        "openrouter_zdr": "2026-11-29"
       },
       "match": {
         "aa_slug": "deepseek-v4-flash",
@@ -2529,7 +2581,9 @@
           }
         }
       },
-      "vendor": "deepseek"
+      "vendor": "deepseek",
+      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_verified": true
     },
     "deepseek/deepseek-v4-pro-0813": {
       "aa_pricing": {
@@ -2629,6 +2683,9 @@
           "votes": null
         }
       },
+      "cache_pricing": {
+        "read": 0.132
+      },
       "display_name": "DeepSeek V4 Pro 0813 (Reasoning, Max Effort)",
       "last_seen": {
         "aa_free": "2026-11-29",
@@ -2646,7 +2703,8 @@
         "arena_webdev": "2026-11-29",
         "design_arena": "2026-11-29",
         "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29"
+        "openrouter_key": "2026-11-29",
+        "openrouter_zdr": "2026-11-29"
       },
       "match": {
         "aa_slug": "deepseek-v4-pro",
@@ -2733,7 +2791,9 @@
           }
         }
       },
-      "vendor": "deepseek"
+      "vendor": "deepseek",
+      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_verified": true
     },
     "deepseek/deepseek-v4.1-flash": {
       "aa_pricing": {
@@ -2749,6 +2809,9 @@
           "votes": null
         }
       },
+      "cache_pricing": {
+        "read": 0.03
+      },
       "display_name": "DeepSeek V4.1 Flash (Reasoning, Max Effort)",
       "last_seen": {
         "aa_free": "2026-11-09",
@@ -2756,7 +2819,8 @@
         "aa_page_healthbench": "2026-11-29",
         "design_arena": "2026-11-29",
         "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29"
+        "openrouter_key": "2026-11-29",
+        "openrouter_zdr": "2026-11-29"
       },
       "match": {
         "aa_slug": "deepseek-v4-1-flash",
@@ -2821,7 +2885,9 @@
           }
         }
       },
-      "vendor": "deepseek"
+      "vendor": "deepseek",
+      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_verified": true
     },
     "deepseek/deepseek-v4.1-flash-1017": {
       "aa_pricing": {
@@ -2837,6 +2903,9 @@
           "votes": null
         }
       },
+      "cache_pricing": {
+        "read": 0.003
+      },
       "display_name": "DeepSeek V4.1 Flash 1017",
       "last_seen": {
         "aa_free": "2026-11-29",
@@ -2845,7 +2914,8 @@
         "aa_page_lcr": "2026-11-29",
         "design_arena": "2026-11-29",
         "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29"
+        "openrouter_key": "2026-11-29",
+        "openrouter_zdr": "2026-11-29"
       },
       "match": {
         "aa_slug": "deepseek-v4-1-flash-1017",
@@ -2932,15 +3002,21 @@
           }
         }
       },
-      "vendor": "deepseek"
+      "vendor": "deepseek",
+      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_verified": true
     },
     "fireworks/ember-1": {
       "aa_pricing": null,
       "boards": {},
+      "cache_pricing": {
+        "read": 0.3
+      },
       "display_name": null,
       "last_seen": {
         "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29"
+        "openrouter_key": "2026-11-29",
+        "openrouter_zdr": "2026-11-29"
       },
       "match": {
         "aa_slug": "ember-1",
@@ -2958,7 +3034,9 @@
       },
       "provider": "fireworks",
       "variants": {},
-      "vendor": "fireworks"
+      "vendor": "fireworks",
+      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_verified": true
     },
     "google/gemini-3.7-flash": {
       "aa_pricing": {
@@ -3058,6 +3136,10 @@
           "votes": null
         }
       },
+      "cache_pricing": {
+        "read": 0.075,
+        "write": 0.041667
+      },
       "display_name": "Gemini 3.7 Flash (high)",
       "last_seen": {
         "aa_free": "2026-11-09",
@@ -3075,7 +3157,8 @@
         "arena_webdev": "2026-11-29",
         "design_arena": "2026-11-29",
         "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29"
+        "openrouter_key": "2026-11-29",
+        "openrouter_zdr": "2026-11-29"
       },
       "match": {
         "aa_slug": "gemini-3-7-flash",
@@ -3163,7 +3246,9 @@
           }
         }
       },
-      "vendor": "google"
+      "vendor": "google",
+      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_verified": true
     },
     "google/gemini-3.8-flash": {
       "aa_pricing": {
@@ -3270,6 +3355,10 @@
           "votes": null
         }
       },
+      "cache_pricing": {
+        "read": 0.075,
+        "write": 0.041667
+      },
       "display_name": "Gemini 3.8 Flash (high)",
       "last_seen": {
         "aa_free": "2026-11-29",
@@ -3292,7 +3381,8 @@
         "arena_webdev": "2026-11-29",
         "design_arena": "2026-11-29",
         "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29"
+        "openrouter_key": "2026-11-29",
+        "openrouter_zdr": "2026-11-29"
       },
       "match": {
         "aa_slug": "gemini-3-8-flash",
@@ -3382,7 +3472,9 @@
           }
         }
       },
-      "vendor": "google"
+      "vendor": "google",
+      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_verified": true
     },
     "google/gemini-4-carbon": {
       "aa_pricing": {
@@ -3433,6 +3525,10 @@
           "votes": null
         }
       },
+      "cache_pricing": {
+        "read": 0.1,
+        "write": 0.1875
+      },
       "display_name": "Gemini 4 Carbon",
       "last_seen": {
         "aa_free": "2026-11-29",
@@ -3444,7 +3540,8 @@
         "arena_webdev": "2026-11-29",
         "design_arena": "2026-11-29",
         "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29"
+        "openrouter_key": "2026-11-29",
+        "openrouter_zdr": "2026-11-29"
       },
       "match": {
         "aa_slug": "gemini-4-carbon",
@@ -3531,7 +3628,9 @@
           }
         }
       },
-      "vendor": "google"
+      "vendor": "google",
+      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_verified": true
     },
     "google/gemini-4-hydrogen": {
       "aa_pricing": {
@@ -3596,6 +3695,10 @@
           "votes": null
         }
       },
+      "cache_pricing": {
+        "read": 0.075,
+        "write": 0.083333
+      },
       "display_name": "Gemini 4 Hydrogen",
       "last_seen": {
         "aa_free": "2026-11-29",
@@ -3609,7 +3712,8 @@
         "arena_webdev": "2026-11-29",
         "design_arena": "2026-11-29",
         "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29"
+        "openrouter_key": "2026-11-29",
+        "openrouter_zdr": "2026-11-29"
       },
       "match": {
         "aa_slug": "gemini-4-hydrogen",
@@ -3718,7 +3822,9 @@
           }
         }
       },
-      "vendor": "google"
+      "vendor": "google",
+      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_verified": true
     },
     "google/gemini-4-neon": {
       "aa_pricing": {
@@ -3783,6 +3889,10 @@
           "votes": null
         }
       },
+      "cache_pricing": {
+        "read": 0.15,
+        "write": 0.083333
+      },
       "display_name": "Gemini 4 Neon",
       "last_seen": {
         "aa_free": "2026-11-29",
@@ -3796,7 +3906,8 @@
         "arena_webdev": "2026-11-29",
         "design_arena": "2026-11-29",
         "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29"
+        "openrouter_key": "2026-11-29",
+        "openrouter_zdr": "2026-11-29"
       },
       "match": {
         "aa_slug": "gemini-4-neon",
@@ -3905,15 +4016,21 @@
           }
         }
       },
-      "vendor": "google"
+      "vendor": "google",
+      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_verified": true
     },
     "google/gemma-4-26b-a4b-it": {
       "aa_pricing": null,
       "boards": {},
+      "cache_pricing": {
+        "read": 0.05
+      },
       "display_name": null,
       "last_seen": {
         "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29"
+        "openrouter_key": "2026-11-29",
+        "openrouter_zdr": "2026-11-29"
       },
       "match": {
         "aa_slug": "gemma-4-26b-a4b-it",
@@ -3931,7 +4048,9 @@
       },
       "provider": "google",
       "variants": {},
-      "vendor": "google"
+      "vendor": "google",
+      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_verified": true
     },
     "google/gemma-4-31b-it": {
       "aa_pricing": null,
@@ -3944,11 +4063,15 @@
           "votes": null
         }
       },
+      "cache_pricing": {
+        "read": 0.06
+      },
       "display_name": null,
       "last_seen": {
         "eq_bench": "2026-11-29",
         "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29"
+        "openrouter_key": "2026-11-29",
+        "openrouter_zdr": "2026-11-29"
       },
       "match": {
         "aa_slug": "gemma-4-31b-it",
@@ -3966,7 +4089,9 @@
       },
       "provider": "google",
       "variants": {},
-      "vendor": "google"
+      "vendor": "google",
+      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_verified": true
     },
     "meta/muse-glimmer-30b": {
       "aa_pricing": null,
@@ -3979,10 +4104,14 @@
           "votes": null
         }
       },
+      "cache_pricing": {
+        "read": 0.04
+      },
       "display_name": null,
       "last_seen": {
         "design_arena": "2026-11-29",
-        "openrouter": "2026-11-29"
+        "openrouter": "2026-11-29",
+        "openrouter_zdr": "2026-11-29"
       },
       "match": {
         "aa_slug": "muse-glimmer-30b",
@@ -4000,7 +4129,9 @@
       },
       "provider": "meta",
       "variants": {},
-      "vendor": "meta"
+      "vendor": "meta",
+      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_verified": true
     },
     "meta/muse-spark-1.3": {
       "aa_pricing": {
@@ -4107,6 +4238,9 @@
           "votes": null
         }
       },
+      "cache_pricing": {
+        "read": 0.15
+      },
       "display_name": "Muse Spark 1.3 (max)",
       "last_seen": {
         "aa_free": "2026-11-29",
@@ -4125,7 +4259,8 @@
         "arena_spanish": "2026-11-29",
         "arena_webdev": "2026-11-29",
         "design_arena": "2026-11-29",
-        "openrouter": "2026-11-29"
+        "openrouter": "2026-11-29",
+        "openrouter_zdr": "2026-11-29"
       },
       "match": {
         "aa_slug": "muse-spark-1-3",
@@ -4191,7 +4326,9 @@
           }
         }
       },
-      "vendor": "meta"
+      "vendor": "meta",
+      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_verified": true
     },
     "minimax/minimax-m3": {
       "aa_pricing": {
@@ -4305,6 +4442,9 @@
           "votes": null
         }
       },
+      "cache_pricing": {
+        "read": 0.06
+      },
       "display_name": "MiniMax-M3",
       "last_seen": {
         "aa_free": "2026-11-29",
@@ -4325,7 +4465,8 @@
         "design_arena": "2026-11-29",
         "eq_bench": "2026-11-29",
         "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29"
+        "openrouter_key": "2026-11-29",
+        "openrouter_zdr": "2026-11-29"
       },
       "match": {
         "aa_slug": "minimax-m3",
@@ -4367,7 +4508,9 @@
           }
         }
       },
-      "vendor": "minimax"
+      "vendor": "minimax",
+      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_verified": true
     },
     "moonshotai/kimi-k3": {
       "aa_pricing": {
@@ -4481,6 +4624,9 @@
           "votes": null
         }
       },
+      "cache_pricing": {
+        "read": 0.3
+      },
       "display_name": "Kimi K3 (max)",
       "last_seen": {
         "aa_free": "2026-11-29",
@@ -4503,7 +4649,8 @@
         "design_arena": "2026-11-29",
         "eq_bench": "2026-11-29",
         "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29"
+        "openrouter_key": "2026-11-29",
+        "openrouter_zdr": "2026-11-29"
       },
       "match": {
         "aa_slug": "kimi-k3",
@@ -4568,7 +4715,9 @@
           }
         }
       },
-      "vendor": "moonshotai"
+      "vendor": "moonshotai",
+      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_verified": true
     },
     "nvidia/nemotron-3.5-lightning": {
       "aa_pricing": {
@@ -4576,11 +4725,15 @@
         "output": 0.2
       },
       "boards": {},
+      "cache_pricing": {
+        "read": 0.01
+      },
       "display_name": "Nemotron 3.5 Lightning",
       "last_seen": {
         "aa_free": "2026-11-29",
         "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29"
+        "openrouter_key": "2026-11-29",
+        "openrouter_zdr": "2026-11-29"
       },
       "match": {
         "aa_slug": "nemotron-3-5-lightning",
@@ -4622,7 +4775,9 @@
           }
         }
       },
-      "vendor": "nvidia"
+      "vendor": "nvidia",
+      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_verified": true
     },
     "openai/gpt-5.6-sol": {
       "aa_pricing": {
@@ -4722,6 +4877,10 @@
           "votes": null
         }
       },
+      "cache_pricing": {
+        "read": 0.4,
+        "write": 5.0
+      },
       "display_name": "GPT-5.6 Sol (max)",
       "last_seen": {
         "aa_free": "2026-11-09",
@@ -4740,7 +4899,8 @@
         "design_arena": "2026-11-29",
         "eq_bench": "2026-11-29",
         "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29"
+        "openrouter_key": "2026-11-29",
+        "openrouter_zdr": "2026-11-29"
       },
       "match": {
         "aa_slug": "gpt-5-6-sol",
@@ -4897,7 +5057,9 @@
           }
         }
       },
-      "vendor": "openai"
+      "vendor": "openai",
+      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_verified": true
     },
     "openai/gpt-6-astra": {
       "aa_pricing": {
@@ -5004,6 +5166,10 @@
           "votes": null
         }
       },
+      "cache_pricing": {
+        "read": 1.0,
+        "write": 12.5
+      },
       "display_name": "GPT-6 Astra (max)",
       "last_seen": {
         "aa_free": "2026-11-29",
@@ -5026,7 +5192,8 @@
         "arena_webdev": "2026-11-29",
         "design_arena": "2026-11-29",
         "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29"
+        "openrouter_key": "2026-11-29",
+        "openrouter_zdr": "2026-11-29"
       },
       "match": {
         "aa_slug": "gpt-6-astra",
@@ -5162,15 +5329,22 @@
           }
         }
       },
-      "vendor": "openai"
+      "vendor": "openai",
+      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_verified": true
     },
     "openai/gpt-6-astra-pro": {
       "aa_pricing": null,
       "boards": {},
+      "cache_pricing": {
+        "read": 1.0,
+        "write": 12.5
+      },
       "display_name": "OpenAI: GPT-6 Astra Pro",
       "last_seen": {
         "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29"
+        "openrouter_key": "2026-11-29",
+        "openrouter_zdr": "2026-11-29"
       },
       "match": {
         "aa_slug": "gpt-6-astra-pro",
@@ -5188,7 +5362,9 @@
       },
       "provider": "openai",
       "variants": {},
-      "vendor": "openai"
+      "vendor": "openai",
+      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_verified": true
     },
     "openai/gpt-6.2-astra": {
       "aa_pricing": {
@@ -5246,6 +5422,10 @@
           "votes": null
         }
       },
+      "cache_pricing": {
+        "read": 0.4,
+        "write": 10.0
+      },
       "display_name": "GPT-6.2 Astra",
       "last_seen": {
         "aa_free": "2026-11-29",
@@ -5260,7 +5440,8 @@
         "arena_webdev": "2026-11-29",
         "design_arena": "2026-11-29",
         "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29"
+        "openrouter_key": "2026-11-29",
+        "openrouter_zdr": "2026-11-29"
       },
       "match": {
         "aa_slug": "gpt-6-2-astra",
@@ -5282,7 +5463,7 @@
           "aa_slug": "gpt-6-2-astra-high",
           "aai": 60.3,
           "aai_source": "aa_free",
-          "band": "opus",
+          "band": "mythos",
           "confidence": "high",
           "domains": {
             "business": 58.7,
@@ -5304,7 +5485,7 @@
           "aa_slug": "gpt-6-2-astra-low",
           "aai": 45.7,
           "aai_source": "aa_free",
-          "band": "sonnet",
+          "band": "mythos",
           "confidence": "high",
           "domains": {
             "business": 45.73,
@@ -5326,7 +5507,7 @@
           "aa_slug": "gpt-6-2-astra",
           "aai": 62.2,
           "aai_source": "aa_free",
-          "band": "opus",
+          "band": "mythos",
           "confidence": "high",
           "domains": {
             "business": 61.0,
@@ -5350,7 +5531,7 @@
           "aa_slug": "gpt-6-2-astra-medium",
           "aai": 57.0,
           "aai_source": "aa_free",
-          "band": "opus",
+          "band": "mythos",
           "confidence": "high",
           "domains": {
             "business": 54.33,
@@ -5372,7 +5553,7 @@
           "aa_slug": "gpt-6-2-astra-xhigh",
           "aai": 61.8,
           "aai_source": "aa_free",
-          "band": "opus",
+          "band": "mythos",
           "confidence": "high",
           "domains": {
             "business": 59.52,
@@ -5391,7 +5572,9 @@
           }
         }
       },
-      "vendor": "openai"
+      "vendor": "openai",
+      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_verified": true
     },
     "qwen/qwen3.6-35b-a3b": {
       "aa_pricing": {
@@ -5399,11 +5582,15 @@
         "output": 2.25
       },
       "boards": {},
+      "cache_pricing": {
+        "read": 0.1
+      },
       "display_name": "Qwen3.6 35B A3B (Reasoning)",
       "last_seen": {
         "aa_free": "2026-11-09",
         "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-27"
+        "openrouter_key": "2026-11-27",
+        "openrouter_zdr": "2026-11-29"
       },
       "match": {
         "aa_slug": "qwen3-6-35b-a3b",
@@ -5468,7 +5655,9 @@
           }
         }
       },
-      "vendor": "qwen"
+      "vendor": "qwen",
+      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_verified": true
     },
     "qwen/qwen3.8-2.4t-a95b": {
       "aa_pricing": {
@@ -5476,12 +5665,16 @@
         "output": 6.0
       },
       "boards": {},
+      "cache_pricing": {
+        "read": 0.25
+      },
       "display_name": "Qwen3.8 2.4T A95B",
       "last_seen": {
         "aa_free": "2026-11-09",
         "aa_page_cyber": "2026-11-29",
         "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29"
+        "openrouter_key": "2026-11-29",
+        "openrouter_zdr": "2026-11-29"
       },
       "match": {
         "aa_slug": "qwen3-8-2-4t-a95b",
@@ -5523,7 +5716,9 @@
           }
         }
       },
-      "vendor": "qwen"
+      "vendor": "qwen",
+      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_verified": true
     },
     "qwen/qwen3.8-27b": {
       "aa_pricing": {
@@ -5616,6 +5811,9 @@
           "votes": 20408
         }
       },
+      "cache_pricing": {
+        "read": 0.02
+      },
       "display_name": "Qwen3.8 27B (xhigh)",
       "last_seen": {
         "aa_free": "2026-11-29",
@@ -5635,7 +5833,8 @@
         "arena_spanish": "2026-11-29",
         "arena_webdev": "2026-11-29",
         "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29"
+        "openrouter_key": "2026-11-29",
+        "openrouter_zdr": "2026-11-29"
       },
       "match": {
         "aa_slug": "qwen3-8-27b",
@@ -5748,7 +5947,9 @@
           }
         }
       },
-      "vendor": "qwen"
+      "vendor": "qwen",
+      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_verified": true
     },
     "x-ai/grok-4.6": {
       "aa_pricing": {
@@ -5841,6 +6042,9 @@
           "votes": 12193
         }
       },
+      "cache_pricing": {
+        "read": 0.5
+      },
       "display_name": "Grok 4.6 (high)",
       "last_seen": {
         "aa_free": "2026-11-29",
@@ -5856,7 +6060,8 @@
         "arena_russian": "2026-11-29",
         "arena_spanish": "2026-11-29",
         "arena_webdev": "2026-11-29",
-        "openrouter": "2026-11-29"
+        "openrouter": "2026-11-29",
+        "openrouter_zdr": "2026-11-29"
       },
       "match": {
         "aa_slug": "grok-4-6",
@@ -5968,7 +6173,9 @@
           }
         }
       },
-      "vendor": "x-ai"
+      "vendor": "x-ai",
+      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_verified": true
     },
     "z-ai/glm-5.2": {
       "aa_pricing": {
@@ -6075,6 +6282,9 @@
           "votes": null
         }
       },
+      "cache_pricing": {
+        "read": 0.14
+      },
       "display_name": "GLM-5.2 (max)",
       "last_seen": {
         "aa_free": "2026-11-09",
@@ -6093,7 +6303,8 @@
         "design_arena": "2026-11-29",
         "eq_bench": "2026-11-29",
         "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29"
+        "openrouter_key": "2026-11-29",
+        "openrouter_zdr": "2026-11-29"
       },
       "match": {
         "aa_slug": "glm-5-2",
@@ -6158,7 +6369,9 @@
           }
         }
       },
-      "vendor": "z-ai"
+      "vendor": "z-ai",
+      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_verified": true
     },
     "z-ai/glm-5.3": {
       "aa_pricing": {
@@ -6258,6 +6471,9 @@
           "votes": 12263
         }
       },
+      "cache_pricing": {
+        "read": 0.1
+      },
       "display_name": "GLM-5.3 (max)",
       "last_seen": {
         "aa_free": "2026-11-29",
@@ -6279,7 +6495,8 @@
         "arena_spanish": "2026-11-29",
         "arena_webdev": "2026-11-29",
         "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29"
+        "openrouter_key": "2026-11-29",
+        "openrouter_zdr": "2026-11-29"
       },
       "match": {
         "aa_slug": "glm-5-3",
@@ -6346,7 +6563,9 @@
           }
         }
       },
-      "vendor": "z-ai"
+      "vendor": "z-ai",
+      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_verified": true
     },
     "z-ai/glm-5.3-flash": {
       "aa_pricing": {
@@ -6446,6 +6665,9 @@
           "votes": 23185
         }
       },
+      "cache_pricing": {
+        "read": 0.02
+      },
       "display_name": "GLM-5.3-Flash",
       "last_seen": {
         "aa_free": "2026-11-29",
@@ -6464,7 +6686,8 @@
         "arena_spanish": "2026-11-29",
         "arena_webdev": "2026-11-29",
         "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29"
+        "openrouter_key": "2026-11-29",
+        "openrouter_zdr": "2026-11-29"
       },
       "match": {
         "aa_slug": "glm-5-3-flash",
@@ -6528,7 +6751,9 @@
           }
         }
       },
-      "vendor": "z-ai"
+      "vendor": "z-ai",
+      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_verified": true
     },
     "~openai/gpt-astra-latest": {
       "aa_pricing": null,
@@ -6536,7 +6761,8 @@
       "display_name": null,
       "last_seen": {
         "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29"
+        "openrouter_key": "2026-11-29",
+        "openrouter_zdr": "2026-11-29"
       },
       "match": {
         "aa_slug": "gpt-astra-latest",
@@ -6554,7 +6780,9 @@
       },
       "provider": "~openai",
       "variants": {},
-      "vendor": "~openai"
+      "vendor": "~openai",
+      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_verified": false
     }
   },
   "notes": [
@@ -6724,7 +6952,9 @@
       "mythos": [
         "anthropic/claude-fable-*",
         "openai/gpt-6-astra",
-        "openai/gpt-6-astra-pro"
+        "openai/gpt-6-astra-pro",
+        "openai/gpt-6*astra*",
+        "~openai/gpt-*astra*"
       ],
       "order": [
         "bulk",
@@ -6739,6 +6969,12 @@
       "blend": {
         "input": 0.75,
         "output": 0.25
+      },
+      "cache_cap_per_mtok": 2.0,
+      "cache_weights": {
+        "output": 0.02,
+        "read": 0.9,
+        "write": 0.08
       }
     },
     "harnesses": {
@@ -6810,6 +7046,10 @@
         },
         "primary": "pi"
       }
+    },
+    "quota": {
+      "overflow_zdr_usd_per_day": 650,
+      "warn_usd_per_day": 500
     },
     "roles": {
       "coordinator": {
@@ -6897,6 +7137,10 @@
         "kind": "skill",
         "margin": "ci"
       }
+    },
+    "zdr": {
+      "fresh_days": 7,
+      "weekly_target_usd": 35
     }
   },
   "schema_version": 4,
@@ -7197,6 +7441,18 @@
       "rows": 271,
       "status": "ok",
       "url": "file://~/.pi/agent/models-store.json"
+    },
+    "openrouter_zdr": {
+      "as_of": "2026-11-29",
+      "error": null,
+      "fetch": "GET, no key; .data[] ZDR endpoints; a model with at least one endpoint is zdr_verified true, else false; zdr_checked_at is the fetch time; cache_pricing is the input_cache_read and input_cache_write of the endpoint priced like the registry price",
+      "fetched_by": "lama-pc-01",
+      "matched": 37,
+      "name": "openrouter_zdr",
+      "row_minimum": 300,
+      "rows": 361,
+      "status": "ok",
+      "url": "https://openrouter.ai/api/v1/endpoints/zdr"
     },
     "pi_roster": {
       "as_of": "2026-11-29",

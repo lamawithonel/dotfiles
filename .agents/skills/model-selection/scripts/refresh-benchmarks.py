@@ -82,6 +82,7 @@ THINKING: Final = ("off", "minimal", "low", "medium", "high", "xhigh", "max")
 AA_SITE: Final = "https://artificialanalysis.ai"
 AA_FREE_URL: Final = f"{AA_SITE}/api/v2/language/models/free"
 OPENROUTER_URL: Final = "https://openrouter.ai/api/v1/models"
+OPENROUTER_ZDR_URL: Final = "https://openrouter.ai/api/v1/endpoints/zdr"
 ARENA_DATASET_API: Final = (
     "https://huggingface.co/api/datasets/lmarena-ai/leaderboard-dataset"
 )
@@ -152,6 +153,7 @@ AA3D_URL: Final = f"{AA_SITE}/evaluations/aa-3d"
 MIN_ROWS: Final[dict[str, int]] = {
     "openrouter": 275,
     "openrouter_key": 72,  # 60% of 121 store models on 2026-11-10
+    "openrouter_zdr": 300,  # 60% of 956 ZDR endpoints on 2026-11-29
     "aa_free": 600,
     "aa_page_lcr": 17,
     "aa_page_cyber": 15,
@@ -166,6 +168,7 @@ BOARD_FEEDS: Final = tuple(boards.FETCH) + ("arena_lang_mean", "arena_european_m
 FEEDS: Final = (
     "openrouter",
     "openrouter_key",
+    "openrouter_zdr",
     "aa_free",
     "aa_page_lcr",
     "aa_page_cyber",
@@ -177,6 +180,7 @@ FEEDS: Final = (
 SOURCE_URL: Final[dict[str, str]] = {
     "openrouter": OPENROUTER_URL,
     "openrouter_key": "file://~/.pi/agent/models-store.json",
+    "openrouter_zdr": OPENROUTER_ZDR_URL,
     "aa_free": AA_FREE_URL,
     "aa_page_3d": AA3D_URL,
     **{k: s.url for k, s in PAGE_SPECS.items()},
@@ -185,6 +189,10 @@ SOURCE_URL: Final[dict[str, str]] = {
 SOURCE_FETCH: Final[dict[str, str]] = {
     "openrouter": "GET; .data[].pricing USD per token x1e6; negative = alias sentinel, skipped",
     "openrouter_key": "local read; openrouter.models[].cost input/output, the price this key pays",
+    "openrouter_zdr": "GET, no key; .data[] ZDR endpoints; a model with at least one "
+    "endpoint is zdr_verified true, else false; zdr_checked_at is the fetch time; "
+    "cache_pricing is the input_cache_read and input_cache_write of the endpoint "
+    "priced like the registry price",
     "aa_free": "GET ?page=N with x-api-key header until pagination.has_more is false; "
     "AAI, index cost, domain indexes, pricing; effort from slug or name",
     "aa_page_lcr": "one GET; embedded fields terminalBench40 (tb4) and lcr per model record",
@@ -594,7 +602,7 @@ def build_host(
         is_pi = e.get("harness") == "pi"
         if is_pi and not pi_available:
             e.update(enabled=False, note="pi-missing")
-        if not is_pi and not claude_available:
+        if e.get("harness") == "claude-code" and not claude_available:
             e.update(enabled=False, note="claude-missing")
     if pi_available and pi_entries is not None:
         for k, e in roster.items():
@@ -615,6 +623,10 @@ def build_host(
         "claude-code": {"healthy": claude_available},
         "pi": {"healthy": pi_available and pi_entries is not None},
     }
+    local = ((old_host or {}).get("harnesses") or {}).get("local")
+    if local is not None:
+        # Hand-owned: llama-swap health is probed by score.py, not here.
+        host["harnesses"]["local"] = copy.deepcopy(local)
     host.setdefault("herdr", "env")
     host.setdefault("default_profile", "claude-code")
     host.setdefault("bedrock_aliases", {})
@@ -961,6 +973,81 @@ def parse_key_prices(
     return out
 
 
+def _per_million(value: Any) -> float | None:
+    try:
+        return round(float(value) * 1e6, 6)
+    except (TypeError, ValueError):
+        return None
+
+
+def parse_zdr(
+    data: Mapping[str, Any], min_rows: int | None = None
+) -> dict[str, list[dict[str, float | None]]]:
+    """ZDR endpoints by lower-case model ID: prices in USD per 1M tokens."""
+    need = MIN_ROWS["openrouter_zdr"] if min_rows is None else min_rows
+    out: dict[str, list[dict[str, float | None]]] = {}
+    rows = 0
+    for row in data.get("data", []):
+        mid, pricing = row.get("model_id"), row.get("pricing")
+        if not isinstance(mid, str) or not isinstance(pricing, dict):
+            continue
+        rows += 1
+        out.setdefault(mid.lower(), []).append(
+            {
+                "input": _per_million(pricing.get("prompt")),
+                "output": _per_million(pricing.get("completion")),
+                "read": _per_million(pricing.get("input_cache_read")),
+                "write": _per_million(pricing.get("input_cache_write")),
+            }
+        )
+    if rows < need:
+        raise FeedMinRowsError(f"openrouter_zdr: {rows} rows, minimum {need}")
+    return out
+
+
+def zdr_cache_price(
+    endpoints: Sequence[Mapping[str, float | None]], price: Mapping[str, Any] | None
+) -> dict[str, float] | None:
+    """Cache prices of the ZDR endpoint priced like `price` (else the cheapest)."""
+    if not endpoints:
+        return None
+    want = (price or {}).get("input")
+    paid = [e for e in endpoints if e["input"] is not None]
+    if not paid:
+        return None
+    near = min(
+        paid,
+        key=lambda e: (abs(e["input"] - want) if want is not None else 0, e["input"]),
+    )
+    cache = {k: v for k in ("read", "write") if (v := near[k]) is not None}
+    return cache or None
+
+
+def zdr_values(
+    reg: Reg, endpoints: Mapping[str, list[dict[str, float | None]]]
+) -> dict[str, Any]:
+    """Per-model verdicts: every model with an OpenRouter match key gets one."""
+    out: dict[str, Any] = {}
+    for mid, m in reg["models"].items():
+        key = m.get("match", {}).get("openrouter")
+        if not isinstance(key, str):
+            continue
+        hits = endpoints.get(key.lower(), [])
+        out[mid] = {
+            "zdr": {
+                "verified": bool(hits),
+                "cache": zdr_cache_price(hits, m.get("pricing")),
+            }
+        }
+    return out
+
+
+def feed_openrouter_zdr(reg: Reg, _cache: Cache) -> FeedResult:
+    data = json.loads(fetch(OPENROUTER_ZDR_URL))
+    endpoints = parse_zdr(data)
+    return FeedResult(values=zdr_values(reg, endpoints), rows=len(endpoints))
+
+
 def feed_openrouter_key(reg: Reg, _cache: Cache) -> FeedResult:
     rows = parse_key_prices(read_json(PI_STORE)["openrouter"]["models"])
     matched = match_feed(reg, "openrouter", rows)
@@ -1217,6 +1304,7 @@ def build_feeds() -> dict[str, FeedFn]:
     feeds: dict[str, FeedFn] = {
         "openrouter": feed_openrouter,
         "openrouter_key": feed_openrouter_key,
+        "openrouter_zdr": feed_openrouter_zdr,
         "aa_free": feed_aa_free,
         "aa_page_3d": feed_aa_3d,
         "aa_omniscience": feed_omniscience,
@@ -1306,6 +1394,16 @@ def merge_price(
         m["pricing"] = new
 
 
+def merge_zdr(
+    m: dict[str, Any], zdr: Mapping[str, Any], changes: list[str], mid: str
+) -> None:
+    """Write zdr_verified, zdr_checked_at, and cache_pricing from a fresh feed."""
+    _set(m, "zdr_verified", zdr["verified"], changes, mid)
+    m["zdr_checked_at"] = now()  # a check time is not a change worth reporting
+    if zdr.get("cache"):
+        _set(m, "cache_pricing", zdr["cache"], changes, mid)
+
+
 def _price_text(p: Mapping[str, Any]) -> str:
     def num(v: Any) -> str:
         return "none" if v is None else f"{v:g}"
@@ -1342,6 +1440,8 @@ def apply_feed(
             merge_variant(var, vals, changes, f"{mid}.{effort}", feed)
         for board, entry in (payload.get("boards") or {}).items():
             merge_board(m, board, entry, today, changes, mid)
+        if payload.get("zdr"):
+            merge_zdr(m, payload["zdr"], changes, mid)
         if payload.get("pricing"):
             merge_price(m, payload["pricing"], feed, changes, mid)
         if payload.get("aa_pricing"):

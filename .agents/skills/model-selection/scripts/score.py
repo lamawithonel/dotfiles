@@ -19,6 +19,7 @@ import shlex
 import socket
 import statistics
 import sys
+import urllib.request
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
@@ -48,6 +49,7 @@ BOARD_SOURCE: Final = {
 # writes policy, so a registry key would never reach the live file.
 TAG_COST_CEILING: Final = 1.5
 DEFAULT_REGISTRY: Final = os.path.expanduser("~/.agents/model-benchmarks.json")
+LOCAL_PROBE_SECONDS: Final = 1.0
 RETIRED_PROFILES: Final = frozenset({"coding", "reasoning", "style"})
 # Hierarchy v2 has one coordinator class; registries from v1 still list "lead".
 RETIRED_ROLES: Final = frozenset({"lead", "subdomain", "subdomain-coordinator"})
@@ -104,6 +106,7 @@ class Variant:
     index_cost: float | None
     entry: Reg
     estimated: bool = False
+    over_cap: bool = False
 
     @property
     def value(self) -> float | None:
@@ -354,12 +357,35 @@ def _thinking_level(ctx: Ctx, model_id: str, effort: str, entry: Reg) -> str:
     return "high" if "high" in levels or not levels else levels[-1]
 
 
-def _cost(ctx: Ctx, model_id: str, entry: Reg, billing: str, ic: float | None):
+def _effective_price(ctx: Ctx, model_id: str, entry: Reg) -> float | None:
+    """Cache-weighted USD per 1M tokens for a metered Pi model, if the policy asks."""
+    model = ctx.reg["models"].get(model_id, {})
+    price = entry.get("price") or model.get("pricing")
+    return registry.cache_weighted(price, model.get("cache_pricing"), ctx.policy)
+
+
+def _cost(
+    ctx: Ctx, model_id: str, entry: Reg, billing: str, ic: float | None, harness: str
+):
+    """Cost of the AA index run.  Pi models use the cache-weighted price."""
     if billing == "subscription":
         return 0.0
     model = ctx.reg["models"].get(model_id, {})
     price = entry.get("price") or model.get("pricing")
+    if harness == "local":
+        return 0.0
+    eff = _effective_price(ctx, model_id, entry) if harness == "pi" else None
+    if eff is not None:
+        at_aa = registry.blended(model.get("aa_pricing"), ctx.policy)
+        return None if ic is None or not at_aa else ic * eff / at_aa
     return registry.repriced_cost(ic, price, model.get("aa_pricing"), ctx.policy)
+
+
+def _over_cap(ctx: Ctx, model_id: str, entry: Reg, harness: str) -> bool:
+    """Whether a Pi model's cache-weighted price is above the policy cap."""
+    cap = ctx.policy.get("cost", {}).get("cache_cap_per_mtok")
+    eff = _effective_price(ctx, model_id, entry) if harness == "pi" else None
+    return cap is not None and eff is not None and eff > cap
 
 
 def aai_of(ctx: Ctx, model_id: str, effort: str) -> tuple[float | None, str | None]:
@@ -423,7 +449,7 @@ def make_variant(
     aai, conf = aai_of(ctx, model_id, effort)
     if aai is None:
         return None
-    if harness == "pi":
+    if harness in ("pi", "local"):
         level = _thinking_level(ctx, model_id, effort, entry)
         levels = entry.get("pi_levels")
         if levels and level not in levels:
@@ -445,10 +471,11 @@ def make_variant(
         aai,
         conf or "low",
         billing == "subscription",
-        _cost(ctx, model_id, entry, billing, ic),
+        _cost(ctx, model_id, entry, billing, ic, harness),
         ic if guess is None else guess,
         entry,
         guess is not None,
+        _over_cap(ctx, model_id, entry, harness),
     )
 
 
@@ -469,6 +496,25 @@ def _entry_in_scope(
     return roster is None or roster in entry.get("rosters", [])
 
 
+def local_up(ctx: Ctx, state: Reg) -> bool:
+    """Whether the local llama-swap server answers its health URL.
+
+    `MODEL_SELECTION_LOCAL=up|down` overrides the probe (tests and a stopped
+    server).  The probe is one GET with a one-second timeout and sends no data.
+    """
+    forced = ctx.env.get("MODEL_SELECTION_LOCAL")
+    if forced in ("up", "down"):
+        return forced == "up"
+    url = state.get("health_url")
+    if not url or not url.startswith("http://localhost"):
+        return False
+    try:
+        with urllib.request.urlopen(url, timeout=LOCAL_PROBE_SECONDS) as resp:
+            return resp.status == 200
+    except (OSError, ValueError):
+        return False
+
+
 def _usable_harnesses(ctx: Ctx) -> list[tuple[str, Reg]]:
     out: list[tuple[str, Reg]] = []
     for name, hcfg in ctx.profile["harnesses"].items():
@@ -478,8 +524,32 @@ def _usable_harnesses(ctx: Ctx) -> list[tuple[str, Reg]]:
         if not state.get("healthy", False):
             ctx.warnings.append(f"harness {name} is unhealthy on {ctx.host_name}")
             continue
+        if name == "local" and not local_up(ctx, state):
+            ctx.warnings.append(
+                f"harness local is down on {ctx.host_name}; "
+                "bulk and haiku picks fall back to Haiku or a ZDR flash model"
+            )
+            continue
         out.append((name, hcfg))
     return out
+
+
+def zdr_blocked(ctx: Ctx, model_id: str, hcfg: Reg) -> bool:
+    """Whether a pi-zdr model lacks a fresh `zdr_verified` true.
+
+    Fails closed: with a `policy.zdr` block, a model that the refresh never
+    checked, or checked too long ago, is not a candidate.
+    """
+    rule = ctx.policy.get("zdr")
+    if rule is None or hcfg.get("roster") != "pi-zdr":
+        return False
+    model = ctx.reg["models"].get(model_id, {})
+    checked = _parse_day(model.get("zdr_checked_at"))
+    fresh = checked is not None and (ctx.today - checked).days <= rule["fresh_days"]
+    if model.get("zdr_verified") is True and fresh:
+        return False
+    ctx.warnings.append(f"skipped {model_id}: no fresh zdr_verified true")
+    return True
 
 
 def build_candidates(ctx: Ctx, include_mythos: bool) -> list[Variant]:
@@ -489,10 +559,19 @@ def build_candidates(ctx: Ctx, include_mythos: bool) -> list[Variant]:
         for model_id, entry in ctx.host.get("roster", {}).items():
             if not _entry_in_scope(ctx, model_id, entry, harness, hcfg):
                 continue
+            if zdr_blocked(ctx, model_id, hcfg):
+                continue
             for effort in _efforts(ctx, model_id):
                 var = make_variant(ctx, model_id, entry, effort, harness, hcfg)
-                if var and (include_mythos or var.band != "mythos"):
-                    out.append(var)
+                if not var or (not include_mythos and var.band == "mythos"):
+                    continue
+                if var.over_cap and not include_mythos:
+                    ctx.warnings.append(
+                        f"skipped {model_id} {effort}: cache-weighted price "
+                        "is above policy.cost.cache_cap_per_mtok"
+                    )
+                    continue
+                out.append(var)
     return out
 
 
@@ -502,6 +581,8 @@ def build_candidates(ctx: Ctx, include_mythos: bool) -> list[Variant]:
 def rank_key(v: Variant) -> tuple[Any, ...]:
     """Subscription first (cheapest index cost), then value (free metered ahead), then AAI."""
     tail = (v.model_id, v.effort)
+    if v.harness == "local":
+        return (-1, 0, -v.aai, *tail)
     if v.subscription:
         ic = math.inf if v.index_cost is None else v.index_cost
         return (0, ic, -v.aai, *tail)
@@ -766,7 +847,8 @@ def dispatch_effort(ctx: Ctx, v: Variant, req: Request) -> str:
 
 
 def pi_command(ctx: Ctx, v: Variant, thinking: str) -> str:
-    template = ctx.policy["harnesses"]["pi"]["command"]
+    harnesses = ctx.policy["harnesses"]
+    template = (harnesses.get(v.harness) or harnesses["pi"])["command"]
     cmd = template.format(
         model_ref=shlex.quote(str(v.entry.get("model_ref"))),
         effort=shlex.quote(thinking),
@@ -777,8 +859,10 @@ def pi_command(ctx: Ctx, v: Variant, thinking: str) -> str:
 
 def describe(ctx: Ctx, v: Variant, req: Request) -> dict[str, Any]:
     effort = dispatch_effort(ctx, v, req)
-    if v.harness == "pi":
+    runs_pi = v.harness in ("pi", "local")
+    if runs_pi:
         effort = _thinking_level(ctx, v.model_id, effort, v.entry)
+    zdr = ctx.reg["models"].get(v.model_id, {}).get("zdr_verified")
     return {
         "id": v.model_id,
         "harness": v.harness,
@@ -787,11 +871,12 @@ def describe(ctx: Ctx, v: Variant, req: Request) -> dict[str, Any]:
         "model_param": v.entry.get("model_param"),
         "banded_effort": v.effort,
         "effort": effort,
-        "command": pi_command(ctx, v, effort) if v.harness == "pi" else None,
+        "command": pi_command(ctx, v, effort) if runs_pi else None,
         "aai": v.aai,
         "cost_usd": v.cost,
         "value": v.value,
         "confidence": v.confidence,
+        "zdr_verified": zdr if v.harness == "pi" else None,
     }
 
 
@@ -1108,14 +1193,97 @@ def served_model(path: Any) -> str | None:
     return found
 
 
-def mix_report(ctx: Ctx, records: Sequence[Reg]) -> Reg:
+def served_log(env: Mapping[str, str], log: str) -> str:
+    """The SubagentStop hook's served-events log, next to the dispatch log."""
+    if env.get("MODEL_SELECTION_STATE_DIR"):
+        return os.path.join(env["MODEL_SELECTION_STATE_DIR"], "served-events.jsonl")
+    return os.path.join(os.path.dirname(log), "served-events.jsonl")
+
+
+def read_served(path: str) -> dict[str, Reg]:
+    """Served-event lines keyed by agent_id; the last line for an agent wins."""
+    out: dict[str, Reg] = {}
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                try:
+                    rec = json.loads(line)
+                    out[str(rec["agent_id"])] = rec
+                except (ValueError, KeyError, TypeError):
+                    continue
+    except OSError:
+        return {}
+    return out
+
+
+def transcript_tokens(path: Any) -> int | None:
+    """Total tokens in a worker transcript, for rows the hook never backfilled."""
+    if not isinstance(path, str):
+        return None
+    total = 0
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                try:
+                    msg = json.loads(line).get("message")
+                except (ValueError, AttributeError):
+                    continue
+                usage = msg.get("usage") if isinstance(msg, dict) else None
+                if isinstance(usage, dict):
+                    total += sum(
+                        v
+                        for k, v in usage.items()
+                        if k.endswith("_tokens") and isinstance(v, int)
+                    )
+    except OSError:
+        return None
+    return total or None
+
+
+def record_tokens(rec: Reg, served: Mapping[str, Reg]) -> int | None:
+    event = served.get(str(rec.get("agent_id")))
+    if event and isinstance(event.get("tokens"), dict):
+        return event["tokens"].get("total")
+    return transcript_tokens(rec.get("agent_transcript"))
+
+
+def token_mix(
+    ctx: Ctx, weighted: Mapping[str, int], order: Sequence[str], extra: Reg
+) -> Reg:
+    """Band mix by tokens; the policy target is a token share."""
+    groups = {k: mix_bands(order, k) for k in ctx.policy["mix"]}
+    basis = sum(weighted.get(b, 0) for g in groups.values() for b in g)
+    mix: Reg = {}
+    for key, target in ctx.policy["mix"].items():
+        count = sum(weighted.get(b, 0) for b in groups[key])
+        share = round(count / basis, 3) if basis else None
+        dev = None if share is None else round(share - target, 3)
+        mix[key] = {"tokens": count, "share": share, "target": target, "deviation": dev}
+    return {"bands": dict(weighted), "basis": basis, "mix": mix, **extra}
+
+
+def mix_report(
+    ctx: Ctx, records: Sequence[Reg], served_events: Mapping[str, Reg] | None = None
+) -> Reg:
     order = ctx.policy["bands"]["order"]
     bands = dict.fromkeys([*order, "unknown"], 0)
+    weighted = dict.fromkeys([*order, "unknown"], 0)
     unknown: list[str] = []
     served_count = 0
+    workflows = 0
+    unmeasured = 0
+    events = served_events or {}
     for rec in records:
+        if rec.get("tool") == "Workflow":
+            workflows += 1
+            continue
         # The model that answered counts; a fallback can differ from the alias.
-        served = rec.get("served_model") or served_model(rec.get("agent_transcript"))
+        event = events.get(str(rec.get("agent_id")), {})
+        served = (
+            rec.get("served_model")
+            or event.get("served_model")
+            or served_model(rec.get("agent_transcript"))
+        )
         mid = served and resolve_model(ctx, str(served), rec.get("harness"))
         if mid:
             served_count += 1
@@ -1128,11 +1296,16 @@ def mix_report(ctx: Ctx, records: Sequence[Reg]) -> Reg:
                 mid,
                 counted_effort(ctx, mid, rec.get("harness"), rec.get("effort")),
             )
+        tokens = record_tokens(rec, events)
+        if tokens is None:
+            unmeasured += 1
         if band is None:
             bands["unknown"] += 1
+            weighted["unknown"] += tokens or 0
             unknown.append(str(rec["model"]))
         else:
             bands[band] += 1
+            weighted[band] += tokens or 0
     groups = {k: mix_bands(order, k) for k in ctx.policy["mix"]}
     basis = sum(bands[b] for g in groups.values() for b in g)
     mix: Reg = {}
@@ -1147,6 +1320,16 @@ def mix_report(ctx: Ctx, records: Sequence[Reg]) -> Reg:
         "served": served_count,
         "mix": mix,
         "unknown_models": dedupe(unknown),
+        "tokens": token_mix(
+            ctx,
+            weighted,
+            order,
+            {
+                "unmeasured_dispatches": unmeasured,
+                "mythos": {"dispatches": bands["mythos"], "tokens": weighted["mythos"]},
+                "workflow": {"dispatches": workflows},
+            },
+        ),
     }
 
 
@@ -1169,7 +1352,7 @@ def mix_command(ctx: Ctx, ns: argparse.Namespace) -> int:
         "session": ns.session,
         "host": ctx.host_name,
         "dispatches": len(records),
-        **mix_report(ctx, records),
+        **mix_report(ctx, records, read_served(served_log(ctx.env, path))),
         "skipped_lines": bad,
         "warnings": dedupe(ctx.warnings),
     }

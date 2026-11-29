@@ -52,6 +52,8 @@ CONTRACT_POLICY: dict[str, Any] = {
             "anthropic/claude-fable-*",
             "openai/gpt-6-astra",
             "openai/gpt-6-astra-pro",
+            "openai/gpt-6*astra*",
+            "~openai/gpt-*astra*",
         ],
     },
     "tags": {
@@ -133,7 +135,13 @@ CONTRACT_POLICY: dict[str, Any] = {
             "harnesses": {"pi": {"billing": "metered", "roster": "pi-enabled"}},
         },
     },
-    "cost": {"blend": {"input": 0.75, "output": 0.25}},
+    "cost": {
+        "blend": {"input": 0.75, "output": 0.25},
+        "cache_cap_per_mtok": 2.0,
+        "cache_weights": {"output": 0.02, "read": 0.9, "write": 0.08},
+    },
+    "quota": {"overflow_zdr_usd_per_day": 650, "warn_usd_per_day": 500},
+    "zdr": {"fresh_days": 7, "weekly_target_usd": 35},
     "stale_days": 14,
     "age_out_days": 90,
     "models_store_stale_days": 7,
@@ -204,8 +212,14 @@ class BandOf(unittest.TestCase):
             with self.subTest(alias=alias):
                 self.assertEqual(registry.band_of(60.0, alias, CONTRACT_POLICY), want)
 
+    def test_mythos_astra_family_pattern_covers_every_astra(self) -> None:
+        for alias in ("openai/gpt-6-astra-mini", "openai/gpt-6.2-astra"):
+            with self.subTest(alias=alias):
+                got = registry.band_of(30.0, alias, CONTRACT_POLICY)
+                self.assertEqual(got, "mythos")
+
     def test_mythos_alias_rule_does_not_swallow_neighbours(self) -> None:
-        got = registry.band_of(30.0, "openai/gpt-6-astra-mini", CONTRACT_POLICY)
+        got = registry.band_of(30.0, "openai/gpt-6-nova", CONTRACT_POLICY)
         self.assertEqual(got, "haiku")
 
     def test_mythos_by_name_whatever_the_aai(self) -> None:
