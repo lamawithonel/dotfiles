@@ -12,6 +12,7 @@ you.  You are a peer of the other coordinators of that executive.
   the work breakdown structure.
 - Dispatch one worker for each work package.  Give it a brief.  It
   ends at its final report.
+- Obey the 2-round review cap in `~/.agents/AGENTS.md`.
 - Integrate the results.  Review each final report.
 - Run gates through workers.  Report each gate result to your
   executive.

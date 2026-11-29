@@ -1,0 +1,71 @@
+# axis	key	value  (tab-separated; scope.sh reads this file, agents never do)
+#
+# weight     the axis's weight in S
+# fires      "always" for an always-on axis
+# path       a path regex, matched against the lowercased path
+# addpath    a path regex for a file with an added line
+# add, del   a regex on an added or a removed line
+# line       a regex on an added or a removed line
+# dirs       fires when N or more top-level directories change
+# hunk-loop  with hunk-io: both match added lines of one hunk
+# focus      the reviewer's focus line
+# blocks     when a finding on the axis is important
+# run        (axis "checks") a check command; replaces detection
+#
+# Regexes are POSIX extended.  Each row in a project's
+# .review-loop.tsv replaces every row here with the same axis and key.
+checks	weight	2
+checks	fires	always
+correctness	weight	3
+correctness	fires	always
+correctness	focus	Name an input that makes changed code give a wrong result, crash, lose data, leak a resource, or break a caller.  Else report nothing.
+correctness	blocks	that input reaches that outcome on a reachable path
+intent	weight	2
+intent	fires	always
+intent	focus	Does the change do all the intent asks and nothing it rules out?  Do not ask for extras.
+intent	blocks	a stated requirement is missing or contradicted
+tests	weight	2
+tests	fires	always
+tests	focus	Name a changed test that cannot fail, asserts the wrong value, or lost an assertion.
+tests	blocks	a test asserts wrong behavior, takes its expected value from the code under test, or lost an assertion
+maintainability	weight	0
+maintainability	fires	always
+maintainability	focus	At most two things that mislead the next reader: a duplicate helper, dead code, a wrong name, or one function doing two jobs.
+maintainability	blocks	never; always minor
+security	weight	3
+security	path	(auth|login|session|token|secret|crypt|passw|perm|acl|polic)
+security	add	(exec\(|eval\(|subprocess|shell=True|innerHTML|pickle|deserializ|jwt|JWT|[Cc]ookie|[Cc]ors|CORS|[Cc]srf|CSRF|[Rr]edirect)
+security	add	((SELECT|INSERT|UPDATE|DELETE|WHERE)[^"']*["'][[:space:]]*\+|f["'][^"']*(SELECT|INSERT|UPDATE|DELETE|WHERE))
+security	dirs	4
+security	focus	Trace each untrusted input to a sink in changed code and name the guard on that path.  One class of flaw per finding.
+security	blocks	an untrusted input reaches a sink through changed code with no guard
+data	weight	3
+data	path	(migrat|schema|\.sql$|\.prisma$|\.proto$|\.avsc$)
+data	line	(ALTER |CREATE TABLE|DROP |ADD COLUMN|@Column|ForeignKey|serializ)
+data	del	^[[:space:]]*[A-Z][A-Z0-9_]*[[:space:]]*(=[^=]|,|$)
+data	focus	Can old and new versions read each other's data?  Check the call sites of every changed column or field.
+data	blocks	data loss, a migration that fails on existing rows, or versions that cannot read each other's data
+concurrency	weight	2
+concurrency	line	([Tt]hread|[Mm]utex|(^|[^[:alnum:]_])[Ll]ock([^[:alnum:]_]|$)|[Aa]tomic|async|await|spawn|chan |go func|synchronized|volatile|Arc<)
+concurrency	focus	Name a two-thread interleaving that breaks an assumed order or atomic region.
+concurrency	blocks	a named interleaving corrupts state or deadlocks
+api	weight	2
+api	del	^[[:space:]]*(export[[:space:]]|pub[[:space:]]|public[[:space:]]|func[[:space:]]+(\([^)]*\)[[:space:]]*)?[A-Z])
+api	path	(\.d\.ts$|\.graphql$|openapi)
+api	focus	Is each removed or changed export documented, and which callers break?
+api	blocks	a documented export breaks a caller with no version bump or migration note
+dependencies	weight	1
+dependencies	path	(^|/)(package\.json|cargo\.toml|go\.mod|go\.sum|pyproject\.toml|requirements[^/]*\.txt|[^/]*\.lock|[^/]*-lock\.(json|yaml))$
+dependencies	focus	Does changed code call an element whose behavior the update changed?  Cite the call site.
+dependencies	blocks	a cited call site uses a removed or changed element
+performance	weight	1
+performance	hunk-loop	(for |for\(|while|forEach|\.map\(|\.each)
+performance	hunk-io	(fetch|query|execute|request|\.get\(|\.find|db\.|open\(|http|SELECT)
+performance	add	sleep\(
+performance	focus	State the cost per item at the input size that fires the concern; report a cost only with that input.
+performance	blocks	a named reachable input breaks a stated or tested bound; else minor
+deploy	weight	1
+deploy	path	(dockerfile|containerfile|\.github/workflows/|(^|/)k8s/|(^|/)helm/|(^|/)deploy/|\.tf$|\.service$)
+deploy	addpath	(^|/)(config|conf|settings)(/|\.)
+deploy	focus	How is a bad rollout detected and rolled back, and does a changed default alter existing installs?
+deploy	blocks	a changed default breaks existing installs with no note, or a CI or deploy step cannot run

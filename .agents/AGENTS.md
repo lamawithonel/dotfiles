@@ -84,6 +84,10 @@ Guardrails:
   cited `.pact` ruling fails closed in
   `~/.claude/hooks/require-agent-model.sh` and in
   `~/.local/bin/pi-dispatch`.
+- Cap a PR review loop at 2 rounds; only Critical and High findings
+  block.  Allow a 3rd round only with explicit approval.  Cap a PR
+  body at 10 KB.  Run autoresearch only on Pi with ZDR and a 15M-token
+  cap.  Never poll `gh pr` or `sleep` in a Bash loop.
 - Prefer a fail-closed hook or a deterministic script over a prose rule
   for sandbox, model, memory, and Mythos limits.
 - Run a worker on the host's own harness with the harness's in-process
