@@ -20,6 +20,19 @@ This is a lexical gate, not an enforcement boundary.  It cannot see shell
 variables, aliases, scripts, or commands that another program runs.  The
 sandbox network and credential rules stay underneath it.
 
+Two more checks run on the same input:
+
+  Root pin     A Write, Edit, MultiEdit, or NotebookEdit call from the
+               review-loop-fixer agent must name a file under its pinned
+               throwaway root.  The root comes from REVIEW_LOOP_FIXER_ROOT
+               or the first line of ~/.cache/agents/review-loop/fixer-root.
+               With no root, the call is denied (fail closed).
+  No retry     When the last tool result in the transcript was a sandbox
+               refusal or a user rejection, a Bash call that works around
+               it is denied: dangerouslyDisableSandbox, or a direct network
+               client (curl, wget, nc, ncat, socat, telnet, or a python or
+               node call that names a network module).  Ask the user first.
+
 Test hooks, read from the hook's own environment only:
   GATE_NOW         ISO 8601 timestamp that replaces the clock.
   GATE_VISIBILITY  public, private, or unknown; replaces the gh lookup.
@@ -89,6 +102,34 @@ QUIET_REASON: Final = (
 QUIET_UNKNOWN_REASON: Final = (
     "AGENTS.local.md, Public-Resource Quiet Hours: this push is inside the "
     "window and the repository's visibility could not be read.  Ask the user."
+)
+
+ROOT_PIN_REASON: Final = (
+    "review-loop-fixer may write only under its pinned throwaway root "
+    "(REVIEW_LOOP_FIXER_ROOT or ~/.cache/agents/review-loop/fixer-root).  "
+    "Name a file under that root, or report the finding instead of editing."
+)
+NO_ROOT_REASON: Final = (
+    "review-loop-fixer has no pinned throwaway root, so every write is "
+    "refused.  The workflow must pin one before it dispatches the fixer."
+)
+NO_RETRY_REASON: Final = (
+    "The last tool call was refused by the sandbox or rejected by the user.  "
+    "Do not retry it by another route (a sandbox override or a direct network "
+    "client).  Report the refusal and ask the user."
+)
+FIXER: Final = "review-loop-fixer"
+FILE_TOOLS: Final = frozenset(("Write", "Edit", "MultiEdit", "NotebookEdit"))
+ROOT_ENV: Final = "REVIEW_LOOP_FIXER_ROOT"
+ROOT_FILE: Final = "~/.cache/agents/review-loop/fixer-root"
+TRANSCRIPT_TAIL: Final = 262144
+REFUSAL: Final = re.compile(
+    r"sandbox_violations|auto mode classifier|doesn't want to proceed"
+    r"|tool use was rejected|was denied by the user|Permission to use .* denied"
+)
+NET_CLIENTS: Final = frozenset(("curl", "wget", "nc", "ncat", "socat", "telnet"))
+NET_MODULE: Final = re.compile(
+    r"\b(urllib|requests|httpx|http\.client|aiohttp|socket|fetch|https?)\b"
 )
 
 RESERVED: Final = frozenset(
@@ -823,6 +864,99 @@ def decide(findings: Sequence[Finding]) -> dict[str, object] | None:
     }
 
 
+def _fixer_root() -> str | None:
+    """Return the pinned throwaway root of review-loop-fixer, or None."""
+    root = os.environ.get(ROOT_ENV, "")
+    if not root:
+        try:
+            with open(os.path.expanduser(ROOT_FILE), encoding="utf-8") as fh:
+                root = fh.readline().strip()
+        except OSError:
+            return None
+    return os.path.realpath(os.path.expanduser(root)) if root else None
+
+
+def pin_findings(data: Mapping[str, object]) -> list[Finding]:
+    """Deny a review-loop-fixer write that lands outside its pinned root."""
+    if data.get("agent_type") != FIXER:
+        return []
+    tool_input = data.get("tool_input")
+    target = None
+    if isinstance(tool_input, dict):
+        target = tool_input.get("file_path") or tool_input.get("notebook_path")
+    root = _fixer_root()
+    if root is None:
+        return [Finding("deny", NO_ROOT_REASON)]
+    if not isinstance(target, str) or not target:
+        return [Finding("deny", ROOT_PIN_REASON)]
+    cwd = data.get("cwd")
+    base = cwd if isinstance(cwd, str) and cwd else os.getcwd()
+    real = os.path.realpath(os.path.join(base, os.path.expanduser(target)))
+    if real == root or real.startswith(root + os.sep):
+        return []
+    return [Finding("deny", ROOT_PIN_REASON)]
+
+
+def _result_text(entry: object) -> str | None:
+    """Return the text of the tool results in one transcript entry, or None."""
+    message = entry.get("message") if isinstance(entry, dict) else None
+    content = message.get("content") if isinstance(message, dict) else None
+    if not isinstance(content, list):
+        return None
+    results = [b for b in content if isinstance(b, dict)]
+    results = [b for b in results if b.get("type") == "tool_result"]
+    if not results:
+        return None
+    return " ".join(json.dumps(b.get("content", "")) for b in results)
+
+
+def last_result_refused(path: object) -> bool:
+    """Say whether the newest tool result in the transcript is a refusal."""
+    if not isinstance(path, str) or not path:
+        return False
+    try:
+        with open(path, "rb") as fh:
+            fh.seek(0, os.SEEK_END)
+            fh.seek(max(0, fh.tell() - TRANSCRIPT_TAIL))
+            lines = fh.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        return False
+    for line in reversed(lines):
+        try:
+            text = _result_text(json.loads(line))
+        except ValueError:
+            continue
+        if text is not None:
+            return REFUSAL.search(text) is not None
+    return False
+
+
+def _is_workaround(cmd: Command) -> bool:
+    """Say whether one simple command is a direct network client."""
+    words, _ = _unwrap(cmd.words, "/")
+    if not words:
+        return False
+    name = os.path.basename(words[0])
+    if name in NET_CLIENTS:
+        return True
+    if name.startswith(("python", "node")):
+        return NET_MODULE.search(" ".join(words[1:])) is not None
+    return False
+
+
+def retry_findings(data: Mapping[str, object], command: str) -> list[Finding]:
+    """Deny a workaround that follows a sandbox refusal or user rejection."""
+    if not last_result_refused(data.get("transcript_path")):
+        return []
+    tool_input = data.get("tool_input")
+    override = isinstance(tool_input, dict) and tool_input.get(
+        "dangerouslyDisableSandbox"
+    )
+    if override or any(_is_workaround(c) for c in parse(command)):
+        return [Finding("deny", NO_RETRY_REASON)]
+    return []
+
+
 def main() -> int:
     """Read the hook input, print a decision if the command is gated."""
     try:
@@ -830,7 +964,14 @@ def main() -> int:
     except ValueError:
         print("gate-bash: warning: malformed hook input; allowing", file=sys.stderr)
         return 0
-    if not isinstance(data, dict) or data.get("tool_name") != "Bash":
+    if not isinstance(data, dict):
+        return 0
+    if data.get("tool_name") in FILE_TOOLS:
+        decision = decide(pin_findings(data))
+        if decision is not None:
+            print(json.dumps(decision))
+        return 0
+    if data.get("tool_name") != "Bash":
         return 0
     tool_input = data.get("tool_input")
     command = tool_input.get("command") if isinstance(tool_input, dict) else None
@@ -838,7 +979,7 @@ def main() -> int:
         return 0
     cwd = data.get("cwd")
     cwd = cwd if isinstance(cwd, str) and cwd else os.getcwd()
-    decision = decide(analyze_text(command, cwd))
+    decision = decide(analyze_text(command, cwd) + retry_findings(data, command))
     if decision is not None:
         print(json.dumps(decision))
     return 0

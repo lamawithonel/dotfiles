@@ -30,6 +30,16 @@
           }
         ],
         "matcher": "Bash"
+      },
+      {
+        "matcher": "Write|Edit|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/home/lucas/.claude/hooks/gate-bash.py",
+            "timeout": 15
+          }
+        ]
       }
     ],
     "SessionStart": [
@@ -66,6 +76,26 @@
         ],
         "matcher": "Agent|Bash"
       }
+    ],
+    "WorktreeCreate": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/home/lucas/.agents/skills/vcs-workflow/scripts/workspace_hook.sh"
+          }
+        ]
+      }
+    ],
+    "WorktreeRemove": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/home/lucas/.agents/skills/vcs-workflow/scripts/workspace_hook.sh"
+          }
+        ]
+      }
     ]
   },
   "modelSettings": {
@@ -77,6 +107,7 @@
   "promptSuggestionEnabled": false,
   "sandbox": {
     "failIfUnavailable": true,
+    "allowUnsandboxedCommands": false,
     "credentials": {
       "envVars": [
         {

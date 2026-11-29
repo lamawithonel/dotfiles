@@ -154,6 +154,8 @@ _mcp_file=''
 _mcp_json=''
 _mcp_dropped=()
 _deny=()
+_grants=()
+_chrome=0
 _cmd=()
 _typed=''
 
@@ -196,6 +198,11 @@ _usage() {
 		  (score.py --pick --band mythos --user-named).  --model or --effort overrides.
 		  Without --creator, the consultant takes --model and --effort as given, or
 		  score.py --pick --role consultant.
+
+		Coordinator rules:
+		  Tool parity (Claude Code): a launch denies the claude-in-chrome and easel tools
+		  unless a <tool>NAME</tool> element in the charter grants that server.  Every
+		  granted tool is pre-allowed.
 
 		Executive:
 		  Runs in your own pane.  The command relabels your Herdr tab `executive` and
@@ -548,6 +555,37 @@ _papers_line() {
 }
 
 # The deny list: the fixed set, then every server left out of the MCP file.
+# Tools a charter grants: each <tool>NAME</tool> element, one per line.
+_charter_tools() {
+	[ -n "${_first}" ] || return 0
+	sed -n 's:.*<tool>\([^<]*\)</tool>.*:\1:p' "${_first}"
+}
+
+# Coordinator tool parity: the launched session gets only what its charter
+# grants.  Browser automation (claude-in-chrome) and easel stay denied unless
+# a granted tool names that server.  Granted tools are pre-allowed.
+_coordinator_tools() {
+	local _t _s
+	_grants=()
+	while IFS= read -r _t; do
+		[ -z "${_t}" ] || _grants+=("${_t}")
+	done < <(_charter_tools)
+	_deny=()
+	_chrome=0
+	for _s in mcp__claude-in-chrome__ mcp__easel__; do
+		_has_grant "${_s}" || _deny+=("${_s}*")
+	done
+	if _has_grant mcp__claude-in-chrome__; then _chrome=1; fi
+}
+
+_has_grant() {
+	local _g
+	for _g in "${_grants[@]+"${_grants[@]}"}"; do
+		[[ "${_g}" == "$1"* ]] && return 0
+	done
+	return 1
+}
+
 _claude_deny() {
 	local _n
 	_deny=("${CLAUDE_DENY[@]}")
@@ -563,6 +601,12 @@ _build_claude() {
 		_claude_deny
 		_cmd+=(--no-chrome --tools "${CLAUDE_TOOLS}" --strict-mcp-config --mcp-config "${_mcp_file}"
 			--allowedTools "${CLAUDE_ALLOW[@]}" --disallowedTools "${_deny[@]}")
+	fi
+	if [ "${_class}" = coordinator ]; then
+		_coordinator_tools
+		[ "${_chrome}" = 1 ] || _cmd+=(--no-chrome)
+		[ "${#_grants[@]}" -eq 0 ] || _cmd+=(--allowedTools "${_grants[@]}")
+		[ "${#_deny[@]}" -eq 0 ] || _cmd+=(--disallowedTools "${_deny[@]}")
 	fi
 	[ -z "${_resume}" ] || _cmd+=(--resume "${_resume}")
 }

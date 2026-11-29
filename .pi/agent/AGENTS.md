@@ -12,6 +12,11 @@ these files yourself, with your read tool, before doing anything else:
 The delegation guardrails in `~/.agents/AGENTS.md` apply in full.  Pi
 specifics:
 
+- Pi runs in the same sandbox as Claude Code.  `allowUnsandboxedCommands`
+  is false, and `DBUS_SESSION_BUS_ADDRESS` (Desktop Bus) names the
+  filtered agents-dbus socket.  `harness-settings-apply` writes both
+  from one source in `~/.config/agents/`.  Never run a command outside
+  the sandbox.
 - Pi has no skill-load tool.  To load a skill, read its `SKILL.md` at
   the path in your skill catalog.  The `roles`, `delegation-mechanics`,
   and `model-selection` skills sit in `~/.agents/skills/`.

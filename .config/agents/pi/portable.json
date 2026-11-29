@@ -14,5 +14,6 @@
     "npm:@juicesharp/rpiv-ask-user-question",
     "npm:pi-effort",
     "npm:pi-mcp-adapter"
-  ]
+  ],
+  "shellCommandPrefix": "export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/agents-dbus/bus"
 }
