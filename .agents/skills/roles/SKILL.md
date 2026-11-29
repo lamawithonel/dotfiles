@@ -90,7 +90,9 @@ resources.  A supervisor freezes its reports.
 - Name four items in every freeze: its reason, its scope, its end (a
   time or an event), and who lifts it.
 - A freeze with no end lapses after 60 minutes, unless its holder
-  renews it.
+  renews it.  Register each freeze in
+  `~/.local/state/agents/freezes.json`.  A freeze is never a lasting
+  rule: put a lasting rule in a charter amendment.
 - Relay a freeze word for word.  Mark each addition as your own.
 - Ask the agent that raised a freeze when you are unsure that it
   covers an action.
@@ -103,6 +105,11 @@ resources.  A supervisor freezes its reports.
   under `.local/state/agents/` in the project (`~/.local/state/agents/`
   for a ruling across projects).  Send each agent one short message
   that names the file.
+- Keep one living amendment for each study or policy.  A ruling that
+  replaces an earlier one carries `<org:supersedes>`.  Register each
+  ruling in `~/.local/state/agents/registry.json` (`gov-registry-sync`
+  keeps it).  A written ruling is immutable: amend it with a
+  superseding file, never inline.
 
 ## Audit
 
@@ -113,8 +120,11 @@ resources.  A supervisor freezes its reports.
 - Name the maker in each finding: the position, or the worker and its
   dispatcher.
 - At each milestone, the executive reports the share of dispatches
-  spent on audit against forward work.  A user question about that
-  share is a signal to cut audit scope.
+  spent on audit against forward work.  Compute it from the tagged
+  `dispatches.jsonl` (domain and purpose, coordinator workers
+  included).  A user question about that share is a signal to cut audit
+  scope.
+- Log each rule breach in `~/.local/state/agents/breaches.tsv`.
 
 ## Lifecycle
 

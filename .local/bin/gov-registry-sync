@@ -1,0 +1,270 @@
+#!/usr/bin/env python3
+"""gov-registry-sync: index governance files into registry.json,
+freezes.json, and breaches.tsv.
+
+It reads every *.pact file in each --scan directory (default: the agents
+state directory) and writes three files to --out (default: the same
+directory):
+
+  registry.json   One entry per document: id, path, type, issuer, status
+                  (active, superseded, or archived), issued_at,
+                  expires_at, supersedes, and superseded_by.
+  freezes.json    One entry per freeze: id, path, issuer, scope,
+                  covers_dispatch, end, lapsed, status.
+  breaches.tsv    Header plus the rows of breaches-seed.tsv.  Existing
+                  rows are kept; a row is never deleted.
+
+Rules:
+  - status superseded: another document names this file in its
+    <org:supersedes> element.
+  - status archived: the file matches a glob in the "archived" list of
+    registry-overrides.json (in --out), or it is a lifted or lapsed
+    freeze.
+  - lapsed: a freeze that is not lifted and has no machine-readable end
+    in the future (a date and time such as 2026-12-01 18:00 in its
+    <org:end>) lapses 60 minutes after its file was last written.  A
+    lapsed freeze has status lapsed and does not bind.
+  - issued_at comes from a YYYY-MM-DD in the file name, else the file's
+    modification time.
+
+Usage:
+  gov-registry-sync [--scan DIR]... [--out DIR] [--check]
+
+--check writes nothing.  It exits 1 when a file does not parse, an output
+file is missing or out of date, or an active freeze has lapsed.
+
+Environment: GOV_NOW (epoch seconds), for tests.
+Exit codes: 0 ok; 1 check failed; 2 usage.
+"""
+
+from __future__ import annotations
+
+import argparse
+import fnmatch
+import json
+import os
+import re
+import sys
+import time
+import xml.etree.ElementTree as ET
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Any, Final
+
+LAPSE_S: Final[int] = 3600
+BREACH_HEADER: Final[str] = (
+    "date\tdomain\tmaker\tdispatcher\trule\tdetection_mode\tstatus"
+)
+NAME_DATE: Final[re.Pattern[str]] = re.compile(r"(\d{4}-\d{2}-\d{2})")
+END_STAMP: Final[re.Pattern[str]] = re.compile(r"(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})")
+PACT_REF: Final[re.Pattern[str]] = re.compile(r"([A-Za-z0-9][A-Za-z0-9._-]*)\.pact")
+
+
+def now() -> int:
+    """Epoch seconds, overridable for tests."""
+    return int(os.environ.get("GOV_NOW") or time.time())
+
+
+def local(tag: str) -> str:
+    """Tag name without its namespace."""
+    return tag.rsplit("}", 1)[-1]
+
+
+def text_of(root: ET.Element, name: str) -> str | None:
+    """Collapsed text of the first child named `name`."""
+    for child in root:
+        if local(child.tag) == name:
+            return " ".join("".join(child.itertext()).split())
+    return None
+
+
+def iso(epoch: float) -> str:
+    """UTC ISO 8601 date and time."""
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(epoch))
+
+
+def issued_at(path: Path) -> str:
+    """Date from the file name, else from the modification time."""
+    match = NAME_DATE.search(path.name)
+    if match:
+        return match.group(1)
+    return iso(path.stat().st_mtime)[:10]
+
+
+def end_stamp(text: str | None) -> int | None:
+    """A machine-readable end (local-free, read as UTC), or None."""
+    match = END_STAMP.search(text or "")
+    if not match:
+        return None
+    parsed = time.strptime(f"{match.group(1)} {match.group(2)}", "%Y-%m-%d %H:%M")
+    return int(time.mktime(parsed)) - time.timezone
+
+
+def load_docs(scan: Sequence[Path]) -> tuple[list[dict[str, Any]], list[str]]:
+    """Parse every pact file; return entries and parse errors."""
+    docs: list[dict[str, Any]] = []
+    errors: list[str] = []
+    for directory in scan:
+        for path in sorted(directory.glob("*.pact")):
+            try:
+                root = ET.parse(path).getroot()
+            except ET.ParseError as err:
+                errors.append(f"{path}: {err}")
+                continue
+            issuer = text_of(root, "issuer") or text_of(root, "supervisor")
+            sup_text = text_of(root, "supersedes") or ""
+            docs.append(
+                {
+                    "id": path.stem,
+                    "path": str(path),
+                    "type": local(root.tag),
+                    "issuer": issuer,
+                    "issued_at": issued_at(path),
+                    "expires_at": None,
+                    "supersedes": sorted({m for m in PACT_REF.findall(sup_text)}),
+                    "_mtime": path.stat().st_mtime,
+                    "_root": root,
+                }
+            )
+    return docs, errors
+
+
+def freeze_entry(doc: Mapping[str, Any]) -> dict[str, Any]:
+    """The freezes.json entry for a freeze document."""
+    root: ET.Element = doc["_root"]
+    end = text_of(root, "end")
+    lifted = text_of(root, "lifted")
+    bound = end_stamp(end)
+    open_ended = bound is None
+    lapsed = False
+    if lifted is None:
+        if open_ended:
+            lapsed = now() > doc["_mtime"] + LAPSE_S
+        else:
+            lapsed = now() > (bound or 0)
+    status = "lifted" if lifted else "lapsed" if lapsed else "active"
+    covers = text_of(root, "covers-dispatch")
+    return {
+        "id": doc["id"],
+        "path": doc["path"],
+        "issuer": doc["issuer"],
+        "scope": text_of(root, "scope"),
+        "covers_dispatch": covers == "true",
+        "end": end,
+        "expires_at": iso(bound) if bound else None,
+        "lifted": lifted,
+        "lapsed": lapsed,
+        "status": status,
+    }
+
+
+def build(
+    scan: Sequence[Path], overrides: Mapping[str, Any]
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:
+    """Registry and freezes lists, plus parse errors."""
+    docs, errors = load_docs(scan)
+    superseded_by: dict[str, list[str]] = {}
+    for doc in docs:
+        for old in doc["supersedes"]:
+            superseded_by.setdefault(old, []).append(doc["id"])
+    globs: list[str] = list(overrides.get("archived", []))
+    freezes = [freeze_entry(d) for d in docs if d["type"] == "freeze"]
+    freeze_status = {f["id"]: f["status"] for f in freezes}
+    registry: list[dict[str, Any]] = []
+    for doc in docs:
+        status = "active"
+        if doc["id"] in superseded_by:
+            status = "superseded"
+        if any(fnmatch.fnmatch(doc["id"] + ".pact", g) for g in globs):
+            status = "archived"
+        if freeze_status.get(doc["id"], "active") != "active":
+            status = "archived"
+        entry = {k: v for k, v in doc.items() if not k.startswith("_")}
+        entry["status"] = status
+        entry["superseded_by"] = sorted(superseded_by.get(doc["id"], []))
+        registry.append(entry)
+    return registry, freezes, errors
+
+
+def breach_rows(out: Path, seed: Path) -> list[str]:
+    """Existing rows plus new seed rows, header first, no row dropped."""
+    rows: list[str] = []
+    for source in (out / "breaches.tsv", seed):
+        if not source.exists():
+            continue
+        for line in source.read_text(encoding="utf-8").splitlines():
+            if line and line != BREACH_HEADER and line not in rows:
+                rows.append(line)
+    return [BREACH_HEADER, *rows]
+
+
+def dump(data: Any) -> str:
+    """Stable JSON text."""
+    return json.dumps(data, indent=2, sort_keys=False) + "\n"
+
+
+def outputs(
+    scan: Sequence[Path], out: Path
+) -> tuple[dict[str, str], list[str], list[dict[str, Any]]]:
+    """File name to content, parse errors, and the freezes."""
+    ov = out / "registry-overrides.json"
+    overrides = json.loads(ov.read_text(encoding="utf-8")) if ov.exists() else {}
+    registry, freezes, errors = build(scan, overrides)
+    seed = out / "breaches-seed.tsv"
+    files = {
+        "registry.json": dump(registry),
+        "freezes.json": dump(freezes),
+        "breaches.tsv": "\n".join(breach_rows(out, seed)) + "\n",
+    }
+    return files, errors, freezes
+
+
+def check(files: Mapping[str, str], out: Path, errors: Sequence[str]) -> list[str]:
+    """Problems found by --check."""
+    problems = [f"does not parse: {e}" for e in errors]
+    for name, content in files.items():
+        path = out / name
+        if not path.exists():
+            problems.append(f"missing: {path}")
+        elif path.read_text(encoding="utf-8") != content:
+            problems.append(f"out of date: {path}")
+    return problems
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Entry point."""
+    default = Path.home() / ".local/state/agents"
+    ap = argparse.ArgumentParser(prog="gov-registry-sync")
+    ap.add_argument("--scan", type=Path, action="append")
+    ap.add_argument("--out", type=Path, default=None)
+    ap.add_argument("--check", action="store_true")
+    args = ap.parse_args(argv)
+    scan: list[Path] = args.scan or [default]
+    out: Path = args.out or scan[0]
+    files, errors, freezes = outputs(scan, out)
+    if args.check:
+        problems = check(files, out, errors)
+        problems += [
+            f"active freeze has lapsed: {f['id']}"
+            for f in freezes
+            if f["status"] == "active" and f["lapsed"]
+        ]
+        for line in problems:
+            print(line)
+        if problems:
+            return 1
+        print("gov-registry-sync: ok")
+        return 0
+    out.mkdir(parents=True, exist_ok=True)
+    for name, content in files.items():
+        tmp = out / (name + ".tmp")
+        tmp.write_text(content, encoding="utf-8")
+        os.replace(tmp, out / name)
+    for line in errors:
+        print(f"warning: does not parse: {line}", file=sys.stderr)
+    print(f"wrote registry.json, freezes.json, breaches.tsv to {out}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

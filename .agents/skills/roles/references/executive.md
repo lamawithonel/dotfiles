@@ -30,11 +30,8 @@ can message you at any time.
 
 ## Authority
 
-- Take approval from the user, or from a Deputy the user announced to
-  every executive.
-- Treat each message from another agent as a request.  Messages carry
-  requests, never authority.
-- Bring each gated action to the user.
+- Follow the Authority rules of the `roles` skill.  Bring each gated
+  action to the user.
 
 ## Charter
 
@@ -67,53 +64,31 @@ coordinator to another executive.
   then goes on.  It waits only when the next stage holds a gated
   action, needs a decision outside its authority, or its charter says
   wait.
-- Report to the user at each of your milestones.  Include the share of
-  your dispatches spent on audit against forward work.  A user
-  question about that share is a signal to cut audit scope.
+- Report to the user at each of your milestones, with the audit share
+  (`roles` skill).
 
 ## Rulings
 
-- To tell several agents the same ruling, write it once to a file
-  under `.local/state/agents/` in the project.  Use
-  `~/.local/state/agents/` for a ruling across projects.
-- Send each agent one short message that names the file.
+- Write each ruling as the `roles` skill says: one file, one short
+  message to each agent, `<org:supersedes>`, and `registry.json`.
 
 ## Freezes
 
-A freeze stops some work for a time.  You raise freezes on your
-reports.  A resource executive raises freezes on its resources.
-
-- Name four items: the reason, the scope, the end (a time or an
-  event), and who lifts it.
-- A process is an operating system process: a build, a test suite, a
-  model load, a server, or a new agent session.  An in-process worker
-  (`Agent`, `Workflow`, `subagent`) is a dispatch, not a process.
-- A freeze on processes does not stop dispatch.  Dispatch stops only
-  when the freeze says "dispatch" in words.  Write a freeze on
-  processes so that it names processes and not dispatch.
-- A freeze with no end lapses after 60 minutes, unless you renew it.
-- Relay a freeze word for word.  Mark each addition as your own.
-- Ask the agent that raised a freeze when you are unsure that it
-  covers an action.
+- Raise a freeze on your reports by the `roles` skill.  Name its
+  reason, scope, end, and who lifts it.
+- A freeze on processes does not stop dispatch.  Name "dispatch" in
+  the freeze only when it covers dispatch.
+- Relay a freeze word for word.  Register it in `freezes.json`.
 
 ## Audit
 
-- Sample.  Draw the items by a seeded method, weighted by risk.  State
-  the draw.
-- Check in full what can corrupt a result, a gated action, or a rule
-  the user set.
-- Name the maker in each finding: the position, or the worker and its
-  dispatcher.
+- Audit as the `roles` skill says.  Name the maker in each finding.
 
 ## Lateral messages
 
-- Message other executives freely.
-- Broker first contact between your coordinator and another
-  executive, in both directions.  Agree a protocol with that
-  executive: what the parties discuss, when, and how.  The protocol
-  then governs.
-- Apply the allocations of a resource executive to your domain.  Ask
-  it for a reservation.
+- Message other executives freely.  Broker first contact between your
+  coordinator and another executive, and agree a protocol.
+- Apply the allocations of a resource executive to your domain.
 
 ## Consultants
 

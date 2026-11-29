@@ -34,9 +34,14 @@ The examples are the authority on element names.
 - Freeze: name its reason, scope, end, and who lifts it.  Say "dispatch"
   in the scope only when it covers dispatch.  Relay a freeze word for
   word (`roles` skill).  Name the freeze file in the relay source, and run
-  `pact-lint.sh` to check the quote against it.
+  `pact-lint.sh` to check the quote against it.  Register the freeze
+  in `freezes.json`.  A freeze that runs without end lapses in 60
+  minutes, and it is never a lasting rule.
 - Ruling: write the ruling once to a file under `.local/state/agents/`.
-  Send each receiver one short message that names the file.
+  Send each receiver one short message that names the file.  Keep one
+  living ruling for each policy.  Add `<org:supersedes>` when it
+  replaces an earlier one.  The file is immutable after you write it:
+  amend by a superseding file.  Register it in `registry.json`.
 - Escalation: state the decision or failure, what you tried, and what
   you need.
 
@@ -117,5 +122,6 @@ user.  After it, the sender goes on to its next stage.
 - Next stage.
 - Decisions needed, or `none`.
 - Audit share: the share of dispatches spent on audit against forward
-  work.  The executive reports it.
+  work.  The executive reports it, computed from the tagged
+  `dispatches.jsonl`.
 - Level: the level of the ladder, when it dropped (`degradation.md`).
