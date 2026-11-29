@@ -6,29 +6,28 @@ targets:
   - claude
 dependencies:
   apm:
-    - anthropics/skills/skills/skill-creator
-    - mattpocock/skills/skills/productivity/grill-me
-    - mattpocock/skills/skills/productivity/grilling
-    - mattpocock/skills/skills/productivity/teach
-    - mattpocock/skills/skills/productivity/writing-for-agents
-    - microsoft/playwright-cli/skills/playwright-cli
-    - modular/skills/mojo-python-interop
-    - modular/skills/mojo-syntax
+    - anthropics/skills/skills/skill-creator#683bc88e56f3e09ba94f7055977f3d3aa499f202
+    - mattpocock/skills/skills/productivity/grill-me#5863806dd4e15c63174bee4e7515a4256792ecfa
+    - mattpocock/skills/skills/productivity/grilling#5863806dd4e15c63174bee4e7515a4256792ecfa
+    - mattpocock/skills/skills/productivity/teach#5863806dd4e15c63174bee4e7515a4256792ecfa
+    - mattpocock/skills/skills/productivity/writing-for-agents#b0618bc436ad893b3c5e84e55fba86586d34a404
+    - modular/skills/mojo-python-interop#b9b3a8e8670029b90b4842b8ab5a7d5f494108af
+    - modular/skills/mojo-syntax#b9b3a8e8670029b90b4842b8ab5a7d5f494108af
     # Reverse Engineer Anything.  Keep this tag and `npm:rea-agents` in
     # ~/.config/mise/config.toml on one version.  The `rea` MCP server is
     # off by default (it costs memory in every session): start a session
     # with `-- --mcp-config ~/.agents/mcp/rea.json` to load it.
     - morluto/rea/.agents/skills/reverse-engineer-anything#rea-agents-6.9.0
-    - OpenRouterTeam/skills/skills/openrouter-analytics
-    - OpenRouterTeam/skills/skills/openrouter-analytics-query
-    - OpenRouterTeam/skills/skills/openrouter-analytics-schema
-    - OpenRouterTeam/skills/skills/openrouter-benchmarks
-    - OpenRouterTeam/skills/skills/openrouter-models
-    - OpenRouterTeam/skills/skills/openrouter-stt
-    - OpenRouterTeam/skills/skills/openrouter-tts
-    - OpenRouterTeam/skills/skills/openrouter-images
-    - OpenRouterTeam/skills/skills/openrouter-video
-    - shadcn/improve
+    - OpenRouterTeam/skills/skills/openrouter-analytics#a110aad6072364da5e8017efc7a7873262164b11
+    - OpenRouterTeam/skills/skills/openrouter-analytics-query#a110aad6072364da5e8017efc7a7873262164b11
+    - OpenRouterTeam/skills/skills/openrouter-analytics-schema#a110aad6072364da5e8017efc7a7873262164b11
+    - OpenRouterTeam/skills/skills/openrouter-benchmarks#a110aad6072364da5e8017efc7a7873262164b11
+    - OpenRouterTeam/skills/skills/openrouter-models#a110aad6072364da5e8017efc7a7873262164b11
+    - OpenRouterTeam/skills/skills/openrouter-stt#a110aad6072364da5e8017efc7a7873262164b11
+    - OpenRouterTeam/skills/skills/openrouter-tts#a110aad6072364da5e8017efc7a7873262164b11
+    - OpenRouterTeam/skills/skills/openrouter-images#a110aad6072364da5e8017efc7a7873262164b11
+    - OpenRouterTeam/skills/skills/openrouter-video#a110aad6072364da5e8017efc7a7873262164b11
+    - shadcn/improve#cac56e1ebd3c279aa9153616cfeac7b174ab90f9
   mcp:
     # Write each secret as ${VAR:-}.  apm resolves a plain ${VAR} to its
     # value at install time and writes that value into the harness config;
