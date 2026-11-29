@@ -23,7 +23,12 @@ specifics:
 - Start a worker with `subagent`.  Name its `model` and its thinking
   level on every call.  Take the `model_ref` and `effort` from
   `model-selection`, or use the model the user named.
-- Run a `mythos`-band model only when the user names it.
+- Run a `mythos`-band model only when the user names it, or when a
+  user ruling (`.pact`) authorizes it for that work.  Cite the ruling
+  file in the dispatch.
+- Start Pi from a shell only through `~/.local/bin/pi-dispatch`.  It
+  needs `--model` and `--thinking` on every call, and it fails closed
+  on a mythos or fable model with no cited ruling.
 - Never run `pi` through a shell to start a worker.  Use `subagent`.
 - Send one message to a Claude Code session with this command:
   ```sh

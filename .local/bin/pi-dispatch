@@ -1,0 +1,57 @@
+#!/bin/sh
+#
+# pi-dispatch: run pi only with an explicit model and thinking level, and
+# deny an unruled mythos-band model.
+#
+# Usage: pi-dispatch --model MODEL --thinking LEVEL [pi arguments...]
+#
+# Requires --model and --thinking (also as --model=M and --thinking=L), so
+# an untagged call cannot fall back to a default model at minimal effort.
+# A mythos-band model (fable, mythos, or astra in its name) also needs a
+# prompt argument that cites an existing authorizing .pact ruling; the
+# check is the hook's --mythos-gate mode, shared with require-agent-model.sh.
+# Fails closed: a missing hook or a failed gate stops the call.
+#
+# Environment: PI_DISPATCH_PI sets the pi binary (default: pi).
+# PI_DISPATCH_GATE sets the gate script.
+
+set -o errexit
+set -o nounset
+
+readonly HOME_DIR="${HOME:-}"
+readonly GATE="${PI_DISPATCH_GATE:-${HOME_DIR}/.claude/hooks/require-agent-model.sh}"
+readonly PI_BIN="${PI_DISPATCH_PI:-pi}"
+
+_die() {
+	echo "pi-dispatch: $*" >&2
+	exit 2
+}
+
+model=''
+thinking=''
+text=''
+prev=''
+for arg in "$@"; do
+	case "${prev}" in
+		--model) model="${arg}" ;;
+		--thinking) thinking="${arg}" ;;
+		*) ;;
+	esac
+	case "${arg}" in
+		--model=*) model="${arg#--model=}" ;;
+		--thinking=*) thinking="${arg#--thinking=}" ;;
+		*) ;;
+	esac
+	text="${text} ${arg}"
+	prev="${arg}"
+done
+
+[ -n "${model}" ] || _die 'missing --model; name the model from score.py --pick'
+[ -n "${thinking}" ] || _die 'missing --thinking; name the effort from score.py --pick'
+[ -x "${GATE}" ] || _die "gate script not found: ${GATE}"
+
+if ! reason="$("${GATE}" --mythos-gate "${model}" "${text}")"; then
+	_die "${reason}"
+fi
+
+exec "${PI_BIN}" "$@"

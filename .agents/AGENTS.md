@@ -80,7 +80,12 @@ Guardrails:
 - Run a `mythos`-band model only when the user names it, or when a
   user ruling recorded in the project authorizes it for that work.
   Cite the ruling file in the dispatch.  Otherwise use the band that
-  `model-selection` picks.
+  `model-selection` picks.  A `fable` or `mythos` dispatch with no
+  cited `.pact` ruling fails closed in
+  `~/.claude/hooks/require-agent-model.sh` and in
+  `~/.local/bin/pi-dispatch`.
+- Prefer a fail-closed hook or a deterministic script over a prose rule
+  for sandbox, model, memory, and Mythos limits.
 - Run a worker on the host's own harness with the harness's in-process
   tool.  Never run the host's own command-line interface (CLI) through
   a shell.  Run a model of another harness through the command that

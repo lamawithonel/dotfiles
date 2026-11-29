@@ -61,10 +61,10 @@ Flags:
 - `--payload /abs/path/brief.md`: the brief file that a `herdr` or
   `shell` command reads.  Use an absolute path.
 - `--band mythos --user-named`: picks the best mythos variant, at
-  `xhigh` by default.  Use it only when the user names it (for example
-  through `/consultant`), or when a user ruling recorded in the project
-  authorizes it for that work.  Cite the ruling file in the dispatch.
-  Without `--user-named`, `--band mythos` lists the models and exits 3.
+  `xhigh` by default.  Use it only on the terms of section 2.
+  `require-agent-model.sh` and `pi-dispatch` refuse a mythos or fable
+  dispatch that cites no `.pact` ruling.  Without `--user-named`,
+  `--band mythos` lists the models and exits 3.
 - `--consultant-for BAND:EFFORT`: give the creator's band and effort.
   It picks one band up (stops at `opus`) and one effort up (stops at
   `max`).  Do not combine it with `--band`, `--role`, `--effort`, or
