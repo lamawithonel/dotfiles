@@ -1,0 +1,351 @@
+#!/bin/sh
+# homelab-scheduler -- deterministic lock broker for homelab resources.
+#
+# Usage:
+#   homelab-scheduler [--pool POOL] --lane LANE [--min-mem-gib N]
+#                     [--eta-min N] [--timeout SEC] [--dry-run] -- CMD...
+#
+# It takes an exclusive flock on STATE/POOL/LANE.lock, checks the host,
+# runs CMD under a kernel memory cap, and releases the lock when CMD
+# ends.  It makes no LLM turn and sends no message.
+#
+# Options:
+#   --pool POOL       Resource pool (default: local).  "--lane cpu" and
+#                     "--pool local --lane cpu" take the same lock;
+#                     "--pool san --lane cpu" takes another lock.
+#   --lane LANE       Lane inside the pool: cpu, gpu, disk, or any name
+#                     of [a-z0-9._-].  Required.
+#   --min-mem-gib N   MemAvailable floor in GiB (default: 8).
+#   --eta-min N       Expected minutes, shown on the desktop semaphore
+#                     (default: 60).
+#   --timeout SEC     Give up waiting for the lock after SEC seconds
+#                     (default: wait without limit).
+#   --dry-run         Check the host and the lock, print the wrapped
+#                     command, run nothing, write nothing.
+#
+# Host checks run for the local pool only: MemAvailable, free space on
+# the ZFS home dataset (df on $HOME, floor HOMELAB_MIN_HOME_GIB, default
+# 20), and, for lane gpu, VRAM and temperature from sysfs.  A pool's own
+# checks are future work: another pool takes the lock and records the
+# grant, nothing more.  This tool does not replace a mature scheduler,
+# such as the k3s or k8s scheduler, for that scheduler's own workloads.
+#
+# Caps: "podman run" and "podman build" get --cgroup-parent=
+# claude-builds.slice --memory=26g --memory-swap=30g
+# --oom-score-adj=1000.  Any other command runs under "choom -n 1000".
+# It never calls systemd-run: that fails inside bubblewrap.
+#
+# Semaphore: in the local pool, a grant raises the desktop semaphore
+# (state.json and semaphore.prom) and the release lowers it.  A lease
+# raised by hand with semaphore.py is never overwritten or lowered.
+#
+# Environment:
+#   HOMELAB_SCHEDULER_DIR  state root (default: XDG state/agents/
+#                          homelab-scheduler)
+#   HOMELAB_SEMAPHORE_DIR  semaphore files (default: XDG state/agents/
+#                          homelab-semaphore)
+#   HOMELAB_CALLER         caller name for the log (default: user name)
+#   HOMELAB_MIN_HOME_GIB   home free-space floor in GiB (default: 20)
+#   HOMELAB_PROC           /proc root (default: /proc), for tests
+#   HOMELAB_SYSFS          /sys root (default: /sys), for tests
+#
+# Exit codes: CMD's own code; 64 usage error; 75 refused (host check
+# failed or lock timeout); 127 CMD not found.
+
+set -o errexit
+set -o nounset
+
+SELF_NAME="${0##*/}" && readonly SELF_NAME
+readonly XDG_STATE_HOME="${XDG_STATE_HOME:-${HOME}/.local/state}"
+readonly STATE_ROOT="${HOMELAB_SCHEDULER_DIR:-${XDG_STATE_HOME}/agents/homelab-scheduler}"
+readonly SEM_DIR="${HOMELAB_SEMAPHORE_DIR:-${XDG_STATE_HOME}/agents/homelab-semaphore}"
+readonly PROC_ROOT="${HOMELAB_PROC:-/proc}"
+readonly SYS_ROOT="${HOMELAB_SYSFS:-/sys}"
+readonly MIN_HOME_GIB="${HOMELAB_MIN_HOME_GIB:-20}"
+readonly SEM_PREFIX='homelab-scheduler:'
+
+_usage() {
+	cat <<- EOF
+		Usage: ${SELF_NAME} [--pool POOL] --lane LANE [--min-mem-gib N]
+		       [--eta-min N] [--timeout SEC] [--dry-run] -- CMD...
+
+		Take the lock for POOL/LANE, check the host (local pool only),
+		run CMD under a kernel memory cap, and release the lock.
+		--pool defaults to local.  A pool's own checks are future work:
+		another pool takes the lock and records the grant only.
+		See the header of this script for all options and exit codes.
+	EOF
+}
+
+_fail() {
+	echo "${SELF_NAME}: $*" >&2
+	exit "${2:-64}"
+}
+
+_refuse() {
+	echo "${SELF_NAME}: refused: $*" >&2
+	exit 75
+}
+
+# Cheap clock: sets NOW_MS without a fork where the shell has
+# EPOCHREALTIME (bash 5), and with one date call elsewhere.
+_tick() {
+	if [ -n "${EPOCHREALTIME:-}" ]; then
+		_us="${EPOCHREALTIME%.*}${EPOCHREALTIME#*.}"
+		NOW_MS=$((_us / 1000))
+	else
+		_ns="$(date +%s%N)"
+		NOW_MS=$((_ns / 1000000))
+	fi
+}
+
+# Full stamp, one date call: sets EPOCH, ISO, and NOW_MS.
+_stamp() {
+	read -r EPOCH ISO NOW_MS <<- EOF
+		$(date -u '+%s %Y-%m-%dT%H:%M:%SZ %s%3N')
+	EOF
+}
+
+_name_ok() {
+	case "$1" in
+		'' | *[!a-z0-9._-]* | .*) return 1 ;;
+	esac
+}
+
+_num_ok() {
+	case "$1" in
+		'' | *[!0-9]*) return 1 ;;
+	esac
+}
+
+# Sets MEM_KIB and MEM_GIB_TENTHS from MemAvailable.
+_read_mem() {
+	MEM_KIB=0
+	while read -r _k _v _; do
+		if [ "$_k" = 'MemAvailable:' ]; then
+			MEM_KIB="$_v"
+			break
+		fi
+	done < "${PROC_ROOT}/meminfo"
+	[ "$MEM_KIB" -gt 0 ] || _refuse 'cannot read MemAvailable'
+	MEM_GIB_TENTHS=$((MEM_KIB * 10 / 1048576))
+}
+
+_check_mem() {
+	_read_mem
+	[ "$MEM_KIB" -ge $((MIN_MEM_GIB * 1048576)) ] \
+		|| _refuse "MemAvailable $((MEM_GIB_TENTHS / 10)).$((MEM_GIB_TENTHS % 10)) GiB is below ${MIN_MEM_GIB} GiB"
+}
+
+# df on $HOME reports the home dataset, not the root mount.
+_check_home() {
+	{
+		read -r _
+		read -r _free_kib
+	} <<- EOF
+		$(df --output=avail -k "$HOME")
+	EOF
+	_num_ok "$_free_kib" || _refuse 'cannot read free space on the home dataset'
+	[ "$_free_kib" -ge $((MIN_HOME_GIB * 1048576)) ] \
+		|| _refuse "home dataset has $((_free_kib / 1048576)) GiB free, below ${MIN_HOME_GIB} GiB"
+}
+
+# GPU lane: every card with VRAM counters needs 1 GiB free and a
+# hwmon temp1_input below 85 C.
+_check_gpu() {
+	_found=0
+	for _dev in "${SYS_ROOT}"/class/drm/card*/device; do
+		[ -r "${_dev}/mem_info_vram_total" ] || continue
+		_found=1
+		read -r _total < "${_dev}/mem_info_vram_total"
+		read -r _used < "${_dev}/mem_info_vram_used"
+		[ $(((_total - _used) / 1048576)) -ge 1024 ] \
+			|| _refuse 'a GPU has under 1 GiB VRAM free'
+		for _t in "${_dev}"/hwmon/hwmon*/temp1_input; do
+			[ -r "$_t" ] || continue
+			read -r _temp < "$_t"
+			[ "$_temp" -lt 85000 ] || _refuse 'GPU temperature is 85 C or higher'
+		done
+	done
+	[ "$_found" -eq 1 ] || _refuse 'no GPU with VRAM counters in sysfs'
+}
+
+_host_checks() {
+	[ "$POOL" = 'local' ] || return 0
+	_check_mem
+	_check_home
+	[ "$LANE" != 'gpu' ] || _check_gpu
+}
+
+# JSON-safe text in CLEAN: keep only [A-Za-z0-9._@:+=/ -].  The tr fork
+# runs only when the text holds something else.
+_clean() {
+	case "$1" in
+		*[!A-Za-z0-9._@:+=/\ -]*) CLEAN="$(printf '%s' "$1" | tr -cd 'A-Za-z0-9._@:+=/ -')" ;;
+		*) CLEAN="$1" ;;
+	esac
+}
+
+_log_grant() {
+	printf '{"ts":"%s","event":"%s","caller":"%s","pool":"%s","lane":"%s","cmd":"%s","wait_ms":%s,"mem_avail_gib":%s.%s,"exit_code":%s}\n' \
+		"$ISO" "$1" "$CALLER" "$POOL" "$LANE" \
+		"$CMD_NAME" "$WAIT_MS" "$((MEM_GIB_TENTHS / 10))" "$((MEM_GIB_TENTHS % 10))" "$2" \
+		>> "${POOL_DIR}/grants.jsonl"
+}
+
+# Write state.json and semaphore.prom in the layout of semaphore.py.
+# $1 active (0 or 1), $2 holder, $3 title, $4 start, $5 end
+_sem_write() {
+	_active=false
+	_labels=''
+	_s=0
+	_e=0
+	if [ "$1" -ne 0 ]; then
+		_active=true
+		_labels="holder=\"$2\",title=\"$3\""
+		_s="$4"
+		_e="$5"
+	fi
+	[ -d "${SEM_DIR}/.tmp" ] || (umask 077 && mkdir -p "${SEM_DIR}/.tmp")
+	printf '{\n  "active": %s,\n  "holder": "%s",\n  "title": "%s",\n  "start": %s,\n  "end": %s,\n  "step": 0,\n  "steps": 0,\n  "note": "",\n  "updated": %s\n}\n' \
+		"$_active" "$2" "$3" "$4" "$5" "$EPOCH" > "${SEM_DIR}/.tmp/state.json"
+	printf '# HELP homelab_semaphore_active 1 while a lease needs a quiet host.\n# TYPE homelab_semaphore_active gauge\nhomelab_semaphore_active{%s} %s\n# HELP homelab_semaphore_end_timestamp_seconds Lease end, Unix time.\n# TYPE homelab_semaphore_end_timestamp_seconds gauge\nhomelab_semaphore_end_timestamp_seconds %s\n# HELP homelab_semaphore_start_timestamp_seconds Lease start, Unix time.\n# TYPE homelab_semaphore_start_timestamp_seconds gauge\nhomelab_semaphore_start_timestamp_seconds %s\n# HELP homelab_semaphore_progress_ratio Progress, 0 to 1.\n# TYPE homelab_semaphore_progress_ratio gauge\nhomelab_semaphore_progress_ratio{basis="time"} 0.0\n' \
+		"$_labels" "$1" "$_e" "$_s" > "${SEM_DIR}/.tmp/semaphore.prom"
+	# One mv for both files, each renamed whole into place.
+	mv -f -t "$SEM_DIR" "${SEM_DIR}/.tmp/state.json" "${SEM_DIR}/.tmp/semaphore.prom"
+}
+
+# True when the semaphore is up and held by something other than us.
+_sem_foreign() {
+	[ -r "${SEM_DIR}/state.json" ] || return 1
+	_up=0
+	_ours=0
+	while read -r _line; do
+		case "$_line" in
+			'"active": true,') _up=1 ;;
+			"\"holder\": \"${SEM_PREFIX}"*) _ours=1 ;;
+		esac
+	done < "${SEM_DIR}/state.json"
+	[ "$_up" -eq 1 ] && [ "$_ours" -eq 0 ]
+}
+
+_sem_raise() {
+	[ "$POOL" = 'local' ] || return 0
+	echo "$EPOCH" > "${POOL_DIR}/${LANE}.lease"
+	_sem_foreign && return 0
+	_sem_write 1 "${SEM_PREFIX}${LANE}:${CALLER}" "${LANE} lane: ${CMD_NAME}" \
+		"$EPOCH" $((EPOCH + ETA_MIN * 60))
+}
+
+_sem_lower() {
+	[ "$POOL" = 'local' ] || return 0
+	rm -f "${POOL_DIR:?}/${LANE:?}.lease"
+	_sem_foreign && return 0
+	# Another of our lanes may still hold a lease: leave the semaphore up.
+	for _l in "${POOL_DIR}"/*.lease; do
+		[ -e "$_l" ] && return 0
+	done
+	_sem_write 0 '' '' 0 0
+}
+
+POOL='local'
+LANE=''
+MIN_MEM_GIB=8
+ETA_MIN=60
+TIMEOUT=''
+DRY_RUN=0
+
+while [ "$#" -gt 0 ]; do
+	case "$1" in
+		--pool | --lane | --min-mem-gib | --eta-min | --timeout)
+			[ "$#" -ge 2 ] || _fail "$1 needs a value"
+			case "$1" in
+				--pool) POOL="$2" ;;
+				--lane) LANE="$2" ;;
+				--min-mem-gib) MIN_MEM_GIB="$2" ;;
+				--eta-min) ETA_MIN="$2" ;;
+				--timeout) TIMEOUT="$2" ;;
+			esac
+			shift
+			;;
+		--dry-run)
+			DRY_RUN=1
+			;;
+		-h | --help)
+			_usage
+			exit 0
+			;;
+		--)
+			shift
+			break
+			;;
+		*)
+			_usage >&2
+			_fail "unrecognized argument: $1"
+			;;
+	esac
+	shift
+done
+
+_name_ok "$POOL" || _fail "bad pool name: ${POOL}"
+[ -n "$LANE" ] || _fail '--lane is required'
+_name_ok "$LANE" || _fail "bad lane name: ${LANE}"
+_num_ok "$MIN_MEM_GIB" || _fail '--min-mem-gib must be a whole number'
+_num_ok "$ETA_MIN" || _fail '--eta-min must be a whole number'
+[ -z "$TIMEOUT" ] || _num_ok "$TIMEOUT" || _fail '--timeout must be a whole number'
+[ "$#" -gt 0 ] || _fail 'no command after --'
+
+_clean "${HOMELAB_CALLER:-${USER:-unknown}}"
+CALLER="$CLEAN"
+_clean "${1##*/}"
+CMD_NAME="$CLEAN"
+POOL_DIR="${STATE_ROOT}/${POOL}"
+WAIT_MS=0
+MEM_GIB_TENTHS=0
+
+# Wrap the command: podman gets cgroup flags, everything else choom.
+if [ "$CMD_NAME" = 'podman' ] && { [ "${2:-}" = 'run' ] || [ "${2:-}" = 'build' ]; }; then
+	_exe="$1"
+	_sub="$2"
+	shift 2
+	set -- "$_exe" "$_sub" --cgroup-parent=claude-builds.slice \
+		--memory=26g --memory-swap=30g --oom-score-adj=1000 "$@"
+else
+	set -- choom -n 1000 -- "$@"
+fi
+
+[ -d "$POOL_DIR" ] || (umask 077 && mkdir -p "$POOL_DIR")
+_tick
+_t0="$NOW_MS"
+
+if [ "$DRY_RUN" -eq 1 ]; then
+	_host_checks
+	exec 9> "${POOL_DIR}/${LANE}.lock"
+	flock -n 9 || _refuse "lock ${POOL}/${LANE} is held"
+	echo "${SELF_NAME}: dry run ok: lock ${POOL}/${LANE} is free"
+	echo "${SELF_NAME}: would run: $*"
+	exit 0
+fi
+
+exec 9> "${POOL_DIR}/${LANE}.lock"
+if [ -n "$TIMEOUT" ]; then
+	flock -w "$TIMEOUT" 9 || _refuse "lock ${POOL}/${LANE} timed out after ${TIMEOUT} s"
+else
+	flock 9
+fi
+_stamp
+WAIT_MS=$((NOW_MS - _t0))
+
+# Checks run under the lock: a waiter may have waited for hours.
+_host_checks
+_log_grant grant 0
+_sem_raise
+
+_status=0
+# fd 9 closes for the child so a daemonized child cannot hold the lock.
+"$@" 9>&- || _status=$?
+
+_stamp
+_sem_lower
+_log_grant release "$_status"
+exit "$_status"
