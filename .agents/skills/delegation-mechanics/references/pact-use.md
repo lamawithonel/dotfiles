@@ -1,15 +1,14 @@
 # PACT Use and Reports
 
-Use this file to write or read an agent-to-agent instruction, a final
-report, or a milestone report.
+Use this file to write or read an agent instruction or a report.
 
 PACT is the XML format for charters, rulings, freezes, escalations,
 and worker or cross-domain briefs.  Simple notes inside one domain,
 questions, and reports stay plain text.  Its files are
 in `~/.agents/schemas/`: `pact-1.0.xsd` (core), `pact-org` (the profile
 with the types below), `pact-lint.sh` (the lint script), and `examples/`.
-Copy the example of the type you write, then fill it.  PACT is a draft.
-The examples are the authority on element names.
+Copy the example of the type you write, then fill it.  PACT is a draft:
+the examples are the authority on element names.
 
 ## Document types
 
@@ -23,33 +22,27 @@ The examples are the authority on element names.
 | escalation | any agent to its supervisor | raise a decision or failure above your authority | none |
 
 - Charter: send it as the first prompt (`agent-launch --first-prompt`).
-  Name the position, the supervisor, the milestones, the model, and the
-  effort.  Point to a short onboarding digest.  Never ask the coordinator
-  to read files in full.
-- Worker brief: send it as the dispatch prompt of the channel
-  (`channels.md`).  It carries the worker's rules, because a worker has
-  no class file.  The dispatcher may name the fields it wants back in
-  `output`, for that package only.
+  Name the position, supervisor, milestones, model, and effort.  Point
+  to a short onboarding digest.  Never ask the coordinator to read files
+  in full.
+- Worker brief: send it as the dispatch prompt (`channels.md`).  It
+  carries the worker's rules, because a worker has no class file.  The
+  dispatcher may name the fields it wants back in `output`.
 - Consultation: send it as the consultant's first prompt.
 - Question: type plain text with `herdr agent prompt`
   (`consultant-questions.md`).
-- Freeze: name its reason, scope, end, and who lifts it.  Say "dispatch"
-  in the scope only when it covers dispatch.  Relay a freeze word for
-  word (`roles` skill).  Name the freeze file in the relay source, and run
-  `pact-lint.sh` to check the quote against it.  Register the freeze
-  in `freezes.json`.  A freeze that runs without end lapses in 60
-  minutes, and it is never a lasting rule.
-- Ruling: write the ruling once to a file under `.local/state/agents/`.
-  Send each receiver one short message that names the file.  Keep one
-  living ruling for each policy.  Add `<org:supersedes>` when it
-  replaces an earlier one.  The file is immutable after you write it:
-  amend by a superseding file.  Register it in `registry.json`.
+- Freeze: follow the `roles` skill (reason, scope, end, who lifts it;
+  `freezes.json`; 60-minute lapse).  Say "dispatch" in the scope only
+  when it covers dispatch.  Name the freeze file in the relay source,
+  and run `pact-lint.sh` to check the quote against it.
+- Ruling: follow the `roles` skill (one file, one short message to each
+  receiver, `<org:supersedes>`, `registry.json`, immutable after
+  writing).
 - Escalation: state the decision or failure, what you tried, and what
   you need.
 
 ## Write a PACT document
 
-- Start from the example of the type.
 - Write a `<persona name="...">` in an agent definition, and in no
   other document (user ruling:
   `~/.local/state/agents/persona-rule-ruling-2026-11-20.pact`).  The
@@ -69,29 +62,24 @@ The examples are the authority on element names.
   it.  Give an editing worker one pinned write root and a turn or token
   cap.
 - Cover four fields in a worker brief: objective, output format, tool
-  and source guidance, and boundaries.
-- Give each file one writer.  Keep tightly coupled changes in one
-  worker.
+  and source guidance, and boundaries.  Give each file one writer.
 - Give a research worker read-only tools, one named output file as its
-  only allowed write, and a cap on its summary.  It returns the summary
-  with the path.
-- Name the model and effort at dispatch.  The brief alone does not set
-  them.
+  only allowed write, and a cap on its summary.
+- Name the model and effort at dispatch.  The brief does not set them.
 - At `xhigh`, `max`, or `low` effort, copy the matching worker line
   (rules 7 and 8 of the `model-selection` `references/effort.md`) into
   the brief.
-- Lint before you send: `~/.agents/schemas/pact-lint.sh <file>`.  The lint runs
-  `xmllint` and checks the required elements of the type.  Never reject
-  a received message that fails validation.  Read what you can.
-- Name the file `*.pact`.  The MIME type is `application/pact+xml` or
-  `application/prs.pact+xml`.  A PACT body inside a file whose harness
-  needs another extension keeps that extension (an agent definition
-  `.md`).
+- Lint before you send: `~/.agents/schemas/pact-lint.sh <file>`
+  (`xmllint` plus the required elements of the type).  Never reject a
+  received message that fails validation.  Read what you can.
+- Name the file `*.pact` (MIME `application/pact+xml`).  A PACT body in
+  a file that its harness needs under another extension (an agent
+  definition `.md`) keeps that extension.
 
 ## Reports
 
-Reports are plain text with fixed fields.  They are not PACT.  Workflow
-agents return JSON that follows their schema.
+Reports are plain text with fixed fields, not PACT.  Workflow agents
+return JSON that follows their schema.
 
 ### Final report
 
@@ -107,19 +95,17 @@ position ends.  Send only this, with `file:line` references.
 - Verification command and its exit code, with the counts of tests
   passed and failed.
 - Modified or created files, with `file:line` references.
-- Summary of decisions.
-- A coordinator or executive adds its open items and its protocols.
+- Summary of decisions.  A coordinator or executive adds its open
+  items and protocols.
 
 ### Milestone report
 
 A coordinator sends it to its executive.  An executive sends it to the
 user.  After it, the sender goes on to its next stage.
 
-- Position: class and domain.
-- Milestone: its name from the charter.
-- State: `on track`, `blocked`, or `done`.
-- Done since the last report, with paths.
-- Next stage.
+- Position (class and domain), milestone (name from the charter), and
+  state: `on track`, `blocked`, or `done`.
+- Done since the last report, with paths, and the next stage.
 - Decisions needed, or `none`.
 - Audit share: the share of dispatches spent on audit against forward
   work.  The executive reports it, computed from the tagged

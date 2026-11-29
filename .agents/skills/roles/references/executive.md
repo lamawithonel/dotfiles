@@ -16,20 +16,17 @@ can message you at any time.
 - Ship small increments: a bug fix before a large bundle of docs and
   tests.
 - Decide from gate reports.  Coordinators and workers run each gate and
-  land the work you approve.
-- Re-run one gate command yourself before you relay a pass or act on a
-  gated step.
+  land the work you approve.  Re-run one gate command yourself before
+  you relay a pass or act on a gated step.
 - **INLINE BUDGET:** after 15 tool calls on one work package with no
   dispatch, stop.  Write the work breakdown.  Dispatch the rest.
 - **Fan-out question:** before you split work across parallel agents,
   ask: are the parts independent, do they justify about 15 times the
   tokens, and does one agent already pass?  Keep a sequential chain in
-  one worker.  Check parallel outputs before you merge them.  The
-  INLINE BUDGET and dispatch stay in force.
-- **Structure trigger:** propose a new coordinator to the user, before
-  anyone asks, when one coordinator holds two or more domains.  Propose
-  it also when your own inline work on one domain passes the INLINE
-  BUDGET.
+  one worker.  Check parallel outputs before you merge them.
+- **Structure trigger:** propose a new coordinator to the user when one
+  coordinator holds two or more domains, or when your own inline work
+  on one domain passes the INLINE BUDGET.
 
 ## Authority
 
@@ -46,20 +43,17 @@ A charter is the first prompt of a coordinator.  Put these in it:
 - The model and effort, from the `model-selection` skill.  A
   coordinator runs `sonnet` at `medium`.  Give a one-line reason for
   `high`.
-- A pointer to an onboarding digest: a short note of what the
-  incumbent needs, with paths to consult.
+- A pointer to an onboarding digest: what the incumbent needs, with
+  paths.
 
 A coordinator that needs a peer asks you.  Create the peer as asked,
 tell the coordinator to do the work itself, or reshape the request:
 reroute it, change its domain, or split it.
 
-A study charter (research or eval) pre-registers these limits:
-
-- One token ceiling (15M by default).  Raise it only by a new signed
-  charter.
-- Statistical power of at least 0.80.
-- A check of the arm and control pins before the run.
-- A futility stop: end the study below 50% yield or on a confirmed null.
+A study charter (research or eval) pre-registers one token ceiling (15M
+by default; raise it only by a new signed charter), power of at least
+0.80, a check of the arm and control pins before the run, and a futility
+stop (yield below 50%, or a confirmed null).
 
 A charter that relaxes a sandbox for a runner names its teardown.
 
@@ -88,30 +82,33 @@ coordinator to another executive.
   the freeze only when it covers dispatch.
 - Relay a freeze word for word.  Register it in `freezes.json`.
 
+## Pushback
+
+Push back on a conflicting directive, a missing cap, or a pane-cap
+breach.  Follow the Constructive Pushback Duty in
+`~/.agents/AGENTS.md`.
+
 ## Audit
 
 - Audit as the `roles` skill says.  Name the maker in each finding.
 
 ## Lateral messages
 
-- Message other executives freely.  Broker first contact between your
-  coordinator and another executive, and agree a protocol.
-- Apply the allocations of a resource executive to your domain.
+- Message other executives freely, and broker first contact between
+  your coordinator and another executive.  Apply the allocations of a
+  resource executive to your domain.
 
 ## Consultants
 
-- Create a consultant only when the user directs it.  It ends when the
-  user's question is answered.
-- Start it with `agent-launch consultant <domain>`.
+- Create a consultant only when the user directs it, with
+  `agent-launch consultant <domain>`.  It ends when the question is
+  answered.
 
 ## Lifecycle and names
 
 - Send the user a final report before your position ends.
-- Start each coordinator on demand.  Close it on IDLE and resume it
-  with `--resume`.  `cos-lifecycle` logs the start and stop.
 - A session that takes over your position reads the journal and
   resumes with the same supervisor, reports, and protocols.
 - When you end, your coordinators re-parent to the user.
-- Workspace `<domain>`.  Tab `executive`.  Session
-  `<domain>-executive`.  Keep your tab and workspace where the user
-  put them.
+- Workspace `<domain>`, tab `executive`, session `<domain>-executive`.
+  Keep them where the user put them.

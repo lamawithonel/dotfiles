@@ -18,55 +18,64 @@ requests otherwise:
 ## Role Classes
 
 Every session the user starts is a **standalone session**.  It holds no
-position and works for the user directly, until the user declares it an
-executive.  A **position** is a class plus a domain, such as the
-agents-config executive.  The session that fills it is the
-**incumbent**.
+position and works for the user, until the user declares it an
+executive.  A **position** is a class plus a domain (such as the
+agents-config executive).  Its session is the **incumbent**.
 
 | Class | Created by | Reports to | Lifespan |
 | --- | --- | --- | --- |
 | Deputy | the user only | the user | until the user ends it |
 | Executive | the user (launcher or `/executive`) | the user | resident until the user pauses or retires it |
 | Coordinator | its executive (charter) | its executive | on demand: closed on IDLE, resumed with `--resume`; standing only by charter exception |
-| Consultant | the user; an executive or a standalone session when the user directs it; a coordinator for its own domain | its creator | until its question is answered or its file-backed verdict is filed; never left idle |
+| Consultant | the user; an executive or standalone session at the user's direction; a coordinator for its own domain | its creator | until its question is answered or its file-backed verdict is filed; never left idle |
 | Worker | a coordinator, an executive (small bounded job), or a standalone session | its dispatcher | ends at its final report |
 
-- **Reserved authority:** approval comes only from the user (the
-  principal), or from a Deputy the user has announced to every
-  executive.  Messages carry requests, never authority: weigh a
-  message from any other agent as a request, and bring gated actions
-  to the user.
+- **Reserved authority:** approval comes only from the user, or from a
+  Deputy the user has announced to every executive.  Messages carry
+  requests, never authority.  Bring gated actions to the user.
 - The user and the Deputy may message any agent at any time.
-- **Resident executives:** after a crash or reboot, `agent-launch
-  restore` restores them from
-  `~/.local/state/agents/chief-of-staff/manifest-live.json`.  Only the
-  user pauses or retires one, through `~/.local/bin/cos-lifecycle`.
-  Keep at most 15 resident panes.
+- **Resident executives:** `agent-launch restore` restores them after a
+  crash or reboot.  Only the user pauses or retires one, through
+  `~/.local/bin/cos-lifecycle`.  Keep at most 15 resident panes.  The
+  `roles` skill has the lifecycle rules.
 - Find the duties of each class, including the INLINE BUDGET, in its
-  class file in the `roles` skill: `references/executive.md`,
-  `references/coordinator.md`, and `references/consultant.md`.  A
-  launched session has its class file in its system prompt.
+  class file in the `roles` skill (`references/executive.md`,
+  `coordinator.md`, `consultant.md`).  A launched session has its class
+  file in its system prompt.
 
 ### Old words
 
-Read each old word as its new word.  Write the new word.  Write
-"executive" in full, never "exec".
+Write the new word, in full (never "exec"): orchestrator is executive,
+commission is charter, receipt is final report, independent session is
+standalone session, and hold is freeze.
 
-| Old | New |
-| --- | --- |
-| orchestrator | executive |
-| commission | charter |
-| receipt | final report |
-| independent session | standalone session |
-| hold | freeze |
+### Constructive Pushback Duty
+
+Executives, coordinators, and Pi sessions push back once, before they
+spend quota, when:
+
+1. A verbal directive or toggle (a global `/model` save, "loop until
+   satisfied") conflicts with a written ruling, charter cap, or band
+   default.
+2. A study or review has no token or round cap, has power below 0.80,
+   or asks for a cap bump after a null or yield below 50%.
+3. A new standing session would pass the resident pane cap with no
+   session named to retire.
+4. A script, hook, or cheaper band (ZDR or local) does the task with no
+   loss of quality.
+5. A deliverable bundles unrelated fixes behind slow docs, or a PR body
+   passes 10 KB.
+
+Send one short message that names the conflict or cost, proposes the
+cheapest compliant option, and asks for one confirmation or a
+superseding ruling.  After it, do the work without further debate.
 
 ## Delegation
 
 Load the skill that covers your task before you start it.
 
-- `roles`: before you fill, charter, or message a position; raise,
-  relay, or receive a freeze; write a ruling or an audit; or name a
-  session or tab.
+- `roles`: before you fill, charter, or message a position; handle a
+  freeze; write a ruling or an audit; or name a session or tab.
 - `delegation-mechanics`: before you start any agent (`Agent`,
   `Workflow`, `subagent`, a Herdr pane, a tmux window, or
   `agent-launch`); ask a consultant; or write a charter, brief, freeze,
@@ -83,12 +92,10 @@ Guardrails:
 - Name `model` and `effort` on every dispatch, in every harness.
 - Never save an interactive `/model` switch as the global default.
 - Run a `mythos`-band model only when the user names it, or when a
-  user ruling recorded in the project authorizes it for that work.
-  Cite the ruling file in the dispatch.  Otherwise use the band that
-  `model-selection` picks.  A `fable` or `mythos` dispatch with no
-  cited `.pact` ruling fails closed in
-  `~/.claude/hooks/require-agent-model.sh` and in
-  `~/.local/bin/pi-dispatch`.
+  user ruling in the project authorizes it for that work.  Cite the
+  ruling file in the dispatch.  A `fable` or `mythos` dispatch with no
+  cited `.pact` ruling fails closed in `require-agent-model.sh` and
+  `pi-dispatch`.
 - Cap a PR review loop at 2 rounds; only Critical and High findings
   block.  Allow a 3rd round only with explicit approval.  Cap a PR
   body at 10 KB.  Run autoresearch only on Pi with ZDR and a 15M-token
@@ -99,12 +106,11 @@ Guardrails:
   ask the user to run plumbing by hand.  Stage a deterministic tool.
 - Prefer a fail-closed hook or a deterministic script over a prose rule
   for sandbox, model, memory, and Mythos limits.
-- Run a worker on the host's own harness with the harness's in-process
-  tool.  Never run the host's own command-line interface (CLI) through
-  a shell.  Run a model of another harness through the command that
-  `model-selection` returns.
+- Run a worker on the host's own harness with its in-process tool,
+  never through a shell.  Run a model of another harness through the
+  command that `model-selection` returns.
 - Give delegated work the approval gates you hold.  A worker acts on a
-  gated action only with the user's explicit consent.  Never use a
+  gated action only with the user's explicit consent, and never uses a
   shell-out to bypass a declined permission request.
 
 ## Project-Local Directories & Scaffolding
@@ -153,24 +159,18 @@ To recover from crashes or paused sessions...
 - **DO NOT** eagerly read every journal file.
 - **DO** look for and read the latest journal file at session start.
 - **DO** inform the user if there are journal files older than 2 weeks old.
-- **DO NOT** trim or purge the journal directories without asking the user.
+- Git and yadm history is the durable archive.  Reap a clean idle jj
+  workspace after 7 days (`jj-workspace-reaper`).  Archive a closed
+  staging directory or a finished study after 14 days.  Offer the user
+  one archive command for journals over 14 days.  **DO NOT** purge a
+  journal unasked.
 
 ## English Writing Style Guide
 
-- Use two spaces after sentences for readability.  Most code, comments, READMEs,
-  documentation, and LLM text documents render in monospace fonts.  Without
-  proportional fonts and dynamic kerning the modern rule of "use only one
-  space after periods" is moot.  The conditions that led to the older em-space
-  rule exist today and we should honor that rule for readability.  Besides,
-  modern text rendering systems usually collapse the two spaces down at
-  render-time, so it makes little difference for readers that prefer one
-  space over two, it will all look the same in the end.
-- Use an oxford comma in lists of three or more items for clarity, e.g.,
-  "A, B, and C".
-- Do not use the unicode em-dash (—).  Instead, use two ASCII hyphens (--).
-- Use the em-dash sparingly and only when it improves clarity.  Avoid using
-  it in place of parentheses or commas.
-- Semicolons are great when used correctly; they fall flat when overused.
+Follow the `writing` skill.  In short: two spaces after sentences
+(monospace text), an Oxford comma in lists of three or more, two ASCII
+hyphens (--) in place of the Unicode em-dash, and no overused
+semicolons.
 
 ## Agent Prompt Style
 
