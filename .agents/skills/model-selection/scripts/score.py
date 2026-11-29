@@ -678,10 +678,38 @@ def select(
     return Selection(None, None, None, [])
 
 
+def named_variants(ctx: Ctx, cands: Sequence[Variant], name: str) -> list[Variant]:
+    """Variants of the newest model that an alias or short ID names.
+
+    `fable`, `sonnet`, and `claude-fable-5-2` match the roster ID, the
+    `model_ref`, or the `model_param`.  An alias that names several
+    generations runs the strongest at the anchor effort, as in
+    `resolve_model`.
+    """
+    want = registry.canonical_id(name)
+    hits = [
+        v
+        for v in cands
+        if any(
+            _names_model(n, want)
+            for n in (v.model_id, v.entry.get("model_ref"), v.entry.get("model_param"))
+        )
+    ]
+    anchor = ctx.policy["bands"]["reference_effort"]
+    best = max(
+        {v.model_id for v in hits},
+        key=lambda m: registry.effective_aai(ctx.reg, m, anchor)[0] or -1,
+        default=None,
+    )
+    return [v for v in hits if v.model_id == best]
+
+
 def directive(
     ctx: Ctx, cands: Sequence[Variant], model_id: str, band: str
 ) -> Selection:
     own = [v for v in cands if v.model_id == model_id]
+    if not own:
+        own = named_variants(ctx, cands, model_id)
     in_band = [v for v in own if v.band == band]
     chosen = sorted(in_band or own, key=rank_key)
     if not chosen:

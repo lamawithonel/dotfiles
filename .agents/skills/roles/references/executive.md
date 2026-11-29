@@ -43,7 +43,9 @@ A charter is the first prompt of a coordinator.  Put these in it:
 - The position: class and domain.
 - Your name as its supervisor.
 - The milestones.
-- The model and effort, from the `model-selection` skill.
+- The model and effort, from the `model-selection` skill.  A
+  coordinator runs `sonnet` at `medium`.  Give a one-line reason for
+  `high`.
 - A pointer to an onboarding digest: a short note of what the
   incumbent needs, with paths to consult.
 

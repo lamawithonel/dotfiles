@@ -687,6 +687,31 @@ class FableFamilyTests(ScoreCase):
             with self.subTest(band=band):
                 self.assertEqual(self.pick("--band", band).data["pick"]["id"], want)
 
+    def test_model_alias_resolves_to_the_newest_fable(self) -> None:
+        res = self.pick("--band", "opus", "--model", "fable")
+        self.assertEqual(res.code, 0, res.err)
+        self.assertEqual(res.data["pick"]["id"], FABLE2)
+        self.assertEqual(res.data["pick"]["channel"], "agent")
+        self.assertEqual(res.data["pick"]["model_param"], "fable")
+
+    def test_model_short_id_resolves_without_the_vendor(self) -> None:
+        for name in ("claude-fable-5-2", "claude-fable-5.2"):
+            with self.subTest(name=name):
+                res = self.pick("--band", "opus", "--model", name)
+                self.assertEqual(res.code, 0, res.err)
+                self.assertEqual(res.data["pick"]["id"], FABLE2)
+
+    def test_model_alias_leaves_other_names_unchanged(self) -> None:
+        for name, want in (("sonnet", SONNET), (OPUS, OPUS)):
+            with self.subTest(name=name):
+                res = self.pick("--band", "opus", "--model", name)
+                self.assertEqual(res.data["pick"]["id"], want)
+
+    def test_unknown_model_name_still_warns(self) -> None:
+        res = self.pick("--band", "opus", "--model", "nonesuch")
+        self.assertIsNone(res.data["pick"])
+        self.assertTrue(self.warned(res, "model nonesuch is not available"))
+
     def test_listing_ranks_both_fables_and_picks_none(self) -> None:
         res = self.pick("--band", "mythos")
         self.assertEqual(res.code, 3)

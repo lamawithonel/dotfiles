@@ -1,7 +1,6 @@
 ---
 name: 'Reviewer: Designer / UX / DX Specialist'
 description: 'Terminal interaction, keyboard ergonomics, and documentation-clarity reviewer for the shell-startup-refactor project'
-model: Claude Sonnet 5
 tools: ['read', 'grep', 'bash']
 ---
 

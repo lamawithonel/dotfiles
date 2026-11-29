@@ -1,7 +1,6 @@
 ---
 name: 'Reviewer: Cross-Platform Developer-Environment Engineer'
 description: 'macOS/Homebrew/Nix/WSL and tool-activation (Mise/Starship/fnox/pitchfork) compatibility reviewer'
-model: Claude Sonnet 5
 tools: ['read', 'grep', 'bash']
 ---
 

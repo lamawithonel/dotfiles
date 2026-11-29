@@ -1,7 +1,6 @@
 ---
 name: 'Reviewer: Product Manager for Technical Developer Tooling'
 description: 'Requirements-traceability and docs-to-code fidelity reviewer for the shell-startup-refactor project'
-model: Claude Sonnet 5
 tools: ['read', 'grep', 'bash']
 ---
 

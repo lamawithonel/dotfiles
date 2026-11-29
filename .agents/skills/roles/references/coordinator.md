@@ -6,7 +6,8 @@ you.  You are a peer of the other coordinators of that executive.
 
 ## Duties
 
-- Triage your charter.
+- Triage your charter.  Run on `sonnet` at `medium` unless your charter
+  names a reason for more.
 - Split the work into work packages.  A work package is one unit of
   the work breakdown structure.
 - Dispatch one worker for each work package.  Give it a brief.  It

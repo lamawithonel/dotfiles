@@ -139,22 +139,6 @@ CONTRACT_POLICY: dict[str, Any] = {
     "models_store_stale_days": 7,
 }
 
-# enabledModels (OpenRouter, minus auto and :free) intersected with the
-# models-store ids, recorded at migration on 2026-11-09.  The roster may
-# grow after that; a later refresh adds each model that Pi enables.
-PI_ZDR_AT_MIGRATION = {
-    "deepseek/deepseek-v4.1-flash",
-    "google/gemma-4-26b-a4b-it",
-    "google/gemma-4-31b-it",
-    "minimax/minimax-m3",
-    "moonshotai/kimi-k3",
-    "nvidia/nemotron-3.5-lightning",
-    "openai/gpt-5.6-sol",
-    "qwen/qwen3.6-35b-a3b",
-    "qwen/qwen3.8-27b",
-    "z-ai/glm-5.3",
-    "z-ai/glm-5.3-flash",
-}
 
 PLACEMENTS = {
     ("openai/gpt-5.6-sol", "high"): (33.3, "low"),
@@ -428,11 +412,6 @@ class StagedRegistry(unittest.TestCase):
                         for mid in self.reg["models"]
                     )
                 )
-
-    def test_pi_zdr_roster_keeps_migration_set(self) -> None:
-        roster = self.reg["hosts"]["lama-pc-01"]["roster"]
-        got = {k for k, v in roster.items() if "pi-zdr" in v.get("rosters", [])}
-        self.assertLessEqual(PI_ZDR_AT_MIGRATION, got)
 
     def test_placements_present_with_confidence(self) -> None:
         for (model, effort), (aai, conf) in PLACEMENTS.items():

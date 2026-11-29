@@ -200,6 +200,9 @@ _usage() {
 		  score.py --pick --role consultant.
 
 		Coordinator rules:
+		  Default model: the sonnet band at medium effort.  Effort high or above needs a
+		  charter line `Effort reason: ...`.  An opus model needs a charter line
+		  `Opus justification: ...`.  Both read the --first-prompt file; without them, exit 2.
 		  Tool parity (Claude Code): a launch denies the claude-in-chrome and easel tools
 		  unless a <tool>NAME</tool> element in the charter grants that server.  Every
 		  granted tool is pre-allowed.
@@ -424,11 +427,44 @@ _resolve_model() {
 	elif [ -n "${_creator_class}" ]; then
 		_pick --pick --consultant-for "${_creator_band}:${_creator_effort}"
 		_fill_from_pick
+	elif [ "${_class}" = coordinator ]; then
+		# Coordinator default: sonnet band at medium effort.
+		[ -n "${_effort}" ] || _effort=medium
+		if [ -z "${_model}" ]; then
+			_pick --pick --band sonnet --effort "${_effort}"
+			_fill_from_pick
+		fi
 	elif [ -z "${_model}" ] || [ -z "${_effort}" ]; then
 		_pick --pick --role "${_class}"
 		_fill_from_pick
 	fi
 	[[ "${_model}" =~ ^[A-Za-z0-9][A-Za-z0-9._/:@+-]*$ ]] || _die "bad model from score.py: ${_model}" "${EX_INPUT}"
+	_check_coordinator_cost
+}
+
+# Print the text after KEY: on the first charter line that starts with KEY:.
+_charter_line() {
+	[ -n "${_first}" ] || return 0
+	sed -n "s/^[[:space:]]*$1:[[:space:]]*//p" "${_first}" | sed -n '1p'
+}
+
+# A coordinator runs sonnet at medium.  High effort needs a one-line charter
+# reason (`Effort reason: ...`).  Opus needs an executive justification
+# (`Opus justification: ...`).  Exit 2 when the charter lacks the line.
+_check_coordinator_cost() {
+	[ "${_class}" = coordinator ] || return 0
+	case "${_effort}" in
+		high | xhigh | max)
+			[ -n "$(_charter_line 'Effort reason')" ] \
+				|| _usage_fail "coordinator effort ${_effort} needs a charter line 'Effort reason: ...' (use --first-prompt)"
+			;;
+	esac
+	case "${_model}" in
+		*opus*)
+			[ -n "$(_charter_line 'Opus justification')" ] \
+				|| _usage_fail "coordinator model ${_model} needs an executive charter line 'Opus justification: ...' (use --first-prompt)"
+			;;
+	esac
 }
 
 # Claude Code takes low|medium|high|xhigh|max.  Map the two lower levels.

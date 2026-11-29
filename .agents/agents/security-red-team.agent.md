@@ -1,7 +1,6 @@
 ---
 name: 'Reviewer: Certified White Hat Red-Team Security Specialist'
 description: 'Shell injection / eval / PATH-hijack / completion-cache-permission security reviewer'
-model: Claude Sonnet 5
 tools: ['read', 'grep', 'bash']
 ---
 

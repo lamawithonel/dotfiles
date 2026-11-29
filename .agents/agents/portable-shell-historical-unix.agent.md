@@ -1,7 +1,6 @@
 ---
 name: 'Reviewer: Portable Shell / Historical UNIX Engineer'
 description: 'POSIX/Bash/Zsh portability and historical UNIX compatibility reviewer for the shell-startup-refactor project'
-model: Claude Sonnet 5
 tools: ['read', 'grep', 'bash']
 ---
 

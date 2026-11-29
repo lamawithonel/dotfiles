@@ -1,7 +1,6 @@
 ---
 name: 'Reviewer: Technical Business Analyst / Maintenance and Audit Specialist'
 description: 'Maintenance-burden, tool-churn, and AI-agent audit-trail reviewer for the shell-startup-refactor project'
-model: Claude Sonnet 5
 tools: ['read', 'grep', 'bash']
 ---
 

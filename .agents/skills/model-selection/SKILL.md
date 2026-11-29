@@ -53,8 +53,7 @@ Flags:
 
 - `--band bulk|haiku|sonnet|opus`: the band to pick from.
 - `--role executive|coordinator`: sets the band from the class
-  default.  Do not combine it with `--band`.  The old
-  `--role orchestrator` still works during the switch.
+  default.  Do not combine it with `--band`.
 - `--tag TAG` and `--lang GROUP`: see section 2.
 - `--effort LEVEL`: `off` through `max`.  Any other value exits 2.
 - `--model ID`: pick this exact model.
@@ -70,8 +69,6 @@ Flags:
   `max`).  Do not combine it with `--band`, `--role`, `--effort`, or
   `--model`.
 - `--mix`: report the measured band mix (section 7).
-
-Old flags (`--system`, `--tier`) exit 2.  Do not use them.
 
 ## 4. Read the JSON
 
@@ -106,8 +103,9 @@ Details: `references/scoring.md`.
 ## 5. Class defaults and effort
 
 - Executive: `opus` at `high`.
-- Coordinator: `sonnet` at `high`.  An executive may charter an `opus`
-  coordinator with a one-line reason.
+- Coordinator: `sonnet` at `medium`.  Use `high` only with a one-line
+  charter reason.  An executive may charter an `opus` coordinator with
+  a one-line reason.
 - Worker: `medium` effort at the band the package needs.
 - Consultant: one band and one effort above its creator.  The band
   stops at `opus`.  The effort may reach `max`.  Use

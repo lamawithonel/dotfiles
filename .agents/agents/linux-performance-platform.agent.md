@@ -1,7 +1,6 @@
 ---
 name: 'Reviewer: Linux Performance / Platform Engineer'
 description: 'Kernel/VFS/process-spawning performance reviewer focused on shell startup benchmark integrity'
-model: Claude Sonnet 5
 tools: ['read', 'grep', 'bash']
 ---
 
