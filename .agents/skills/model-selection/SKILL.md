@@ -29,12 +29,13 @@ Choose the lowest band that gets it right the first time.
 
 | Band | Use for |
 | --- | --- |
-| `bulk` | Many mechanical items that a script or reviewer checks |
+| `bulk` | Many mechanical items that a script or reviewer checks.  Local llama-swap models (harness `local`, zero cost) serve `bulk` and `haiku` triage and polling |
 | `haiku` | Lookups, file:line location, test runs with a summary, final report digests, mechanical one-file edits |
 | `sonnet` | Default for real work: multi-file, synthesis, repro'd bugs, docs |
 | `opus` | No repro, cross-subsystem design, adversarial review, or sonnet failed |
 | `mythos` | Only when the user names it, or when a user ruling recorded in the project authorizes it for that work.  Cite the ruling file in the dispatch.  Never auto-picked |
 
+- When llama-swap is down, `score.py` falls back to `haiku`.
 - Send a package to `haiku` when it is read-only, touches three files
   or fewer, and has an answer the dispatcher can check.
 - A metered profile (`pi-zdr`) ranks by score per cache-weighted token

@@ -31,7 +31,8 @@ specifics:
   on a mythos or fable model with no cited ruling.
 - Pi is the offload route: OpenRouter ZDR models (profile `pi-zdr`) run
   autoresearch, eval loops, multi-round reviews, and overflow workers.
-  `model-selection` picks the model.
+  `model-selection` picks the model.  Local llama-swap models take
+  bulk work.
 - Never run `pi` through a shell to start a worker.  Use `subagent`.
 - Send one message to a Claude Code session with this command:
   ```sh

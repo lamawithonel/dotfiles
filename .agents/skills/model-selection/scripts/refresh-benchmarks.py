@@ -1030,7 +1030,7 @@ def zdr_values(
     out: dict[str, Any] = {}
     for mid, m in reg["models"].items():
         key = m.get("match", {}).get("openrouter")
-        if not isinstance(key, str):
+        if not isinstance(key, str) or m.get("provider") == "llama-swap":
             continue
         hits = endpoints.get(key.lower(), [])
         out[mid] = {

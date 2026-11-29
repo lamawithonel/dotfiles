@@ -108,6 +108,12 @@ CONTRACT_POLICY: dict[str, Any] = {
                 "pi --model {model_ref} --thinking {effort} --no-session "
                 '-p "$(cat {payload})" < /dev/null'
             ),
+        },        "local": {
+            "runs": ["llama-swap"],
+            "command": (
+                "pi --model {model_ref} --thinking {effort} --no-session "
+                '-p "$(cat {payload})" < /dev/null'
+            ),
         },
     },
     "profiles": {
@@ -116,6 +122,7 @@ CONTRACT_POLICY: dict[str, Any] = {
             "harnesses": {
                 "claude-code": {"billing": "subscription"},
                 "pi": {"billing": "metered", "roster": "pi-zdr"},
+                "local": {"billing": "metered"},
             },
         },
         "claude-code-bedrock": {

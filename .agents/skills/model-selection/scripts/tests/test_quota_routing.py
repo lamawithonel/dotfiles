@@ -181,6 +181,15 @@ class ZdrFeedTests(unittest.TestCase):
         self.assertEqual(reg["models"][CARBON]["cache_pricing"]["read"], 0.1)
         self.assertRegex(reg["models"][CARBON]["zdr_checked_at"], r"^\d{4}-\d\d-\d\dT")
 
+    def test_local_models_get_no_zdr_verdict(self) -> None:
+        reg = make_registry()
+        reg["models"][LOCAL] = {
+            "provider": "llama-swap",
+            "match": {"openrouter": LOCAL},
+            "variants": {},
+        }
+        self.assertNotIn(LOCAL, self.rb.zdr_values(reg, {}))
+
     def test_local_harness_survives_a_host_refresh(self) -> None:
         old = copy.deepcopy(make_registry()["hosts"]["h1"])
         old["harnesses"]["local"] = {

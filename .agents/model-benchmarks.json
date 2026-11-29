@@ -75,6 +75,11 @@
         "claude-code": {
           "healthy": true
         },
+        "local": {
+          "health_url": "http://localhost:8080/health",
+          "healthy": true,
+          "note": "llama-swap user unit; score.py probes health_url, one GET, 1 s"
+        },
         "pi": {
           "healthy": true
         }
@@ -348,6 +353,78 @@
             "pi-zdr",
             "pi-enabled"
           ]
+        },
+        "llama-swap/eldanring-winnow-e4b-q8-0-q8": {
+          "context_window": null,
+          "enabled": true,
+          "harness": "local",
+          "model_param": null,
+          "model_ref": "llama-swap/eldanring-winnow-e4b-q8-0-q8",
+          "pi_levels": [
+            "off",
+            "low",
+            "medium",
+            "high"
+          ],
+          "price": {
+            "input": 0,
+            "output": 0
+          },
+          "rosters": []
+        },
+        "llama-swap/protolabsai-ornith-1-5-9b-mtp-gguf-q8-0-q8": {
+          "context_window": null,
+          "enabled": true,
+          "harness": "local",
+          "model_param": null,
+          "model_ref": "llama-swap/protolabsai-ornith-1-5-9b-mtp-gguf-q8-0-q8",
+          "pi_levels": [
+            "off",
+            "low",
+            "medium",
+            "high"
+          ],
+          "price": {
+            "input": 0,
+            "output": 0
+          },
+          "rosters": []
+        },
+        "llama-swap/unsloth-gemma-4-26b-a4b-it-gguf-ud-iq4-nl-q8": {
+          "context_window": null,
+          "enabled": true,
+          "harness": "local",
+          "model_param": null,
+          "model_ref": "llama-swap/unsloth-gemma-4-26b-a4b-it-gguf-ud-iq4-nl-q8",
+          "pi_levels": [
+            "off",
+            "low",
+            "medium",
+            "high"
+          ],
+          "price": {
+            "input": 0,
+            "output": 0
+          },
+          "rosters": []
+        },
+        "llama-swap/unsloth-gemma-4-31b-it-qat-gguf-ud-q4-k-xl-q8": {
+          "context_window": null,
+          "enabled": true,
+          "harness": "local",
+          "model_param": null,
+          "model_ref": "llama-swap/unsloth-gemma-4-31b-it-qat-gguf-ud-q4-k-xl-q8",
+          "pi_levels": [
+            "off",
+            "low",
+            "medium",
+            "high"
+          ],
+          "price": {
+            "input": 0,
+            "output": 0
+          },
+          "rosters": []
         },
         "meta/muse-glimmer-30b": {
           "context_window": null,
@@ -4093,6 +4170,66 @@
       "zdr_checked_at": "2026-11-29T20:21:47Z",
       "zdr_verified": true
     },
+    "llama-swap/eldanring-winnow-e4b-q8-0-q8": {
+      "aa_pricing": null,
+      "boards": {},
+      "display_name": "Winnow E4B Q8_0",
+      "last_seen": {},
+      "match": {},
+      "pricing": {
+        "input": 0,
+        "output": 0,
+        "source": "local"
+      },
+      "provider": "llama-swap",
+      "variants": {},
+      "vendor": "local"
+    },
+    "llama-swap/protolabsai-ornith-1-5-9b-mtp-gguf-q8-0-q8": {
+      "aa_pricing": null,
+      "boards": {},
+      "display_name": "Ornith 1.5 9B MTP Q8_0",
+      "last_seen": {},
+      "match": {},
+      "pricing": {
+        "input": 0,
+        "output": 0,
+        "source": "local"
+      },
+      "provider": "llama-swap",
+      "variants": {},
+      "vendor": "local"
+    },
+    "llama-swap/unsloth-gemma-4-26b-a4b-it-gguf-ud-iq4-nl-q8": {
+      "aa_pricing": null,
+      "boards": {},
+      "display_name": "Gemma 4 26B-A4B UD-IQ4_NL",
+      "last_seen": {},
+      "match": {},
+      "pricing": {
+        "input": 0,
+        "output": 0,
+        "source": "local"
+      },
+      "provider": "llama-swap",
+      "variants": {},
+      "vendor": "local"
+    },
+    "llama-swap/unsloth-gemma-4-31b-it-qat-gguf-ud-q4-k-xl-q8": {
+      "aa_pricing": null,
+      "boards": {},
+      "display_name": "Gemma 4 31B QAT UD-Q4_K_XL",
+      "last_seen": {},
+      "match": {},
+      "pricing": {
+        "input": 0,
+        "output": 0,
+        "source": "local"
+      },
+      "provider": "llama-swap",
+      "variants": {},
+      "vendor": "local"
+    },
     "meta/muse-glimmer-30b": {
       "aa_pricing": null,
       "boards": {
@@ -6867,6 +7004,50 @@
         }
       }
     },
+    "llama-swap/eldanring-winnow-e4b-q8-0-q8": {
+      "notes": "Local llama-swap model; $0 marginal cost.  The AAI placement is a size-class estimate, not a measurement.",
+      "placements": {
+        "low": {
+          "aai": 21.5,
+          "confidence": "low",
+          "date": "2026-11-29",
+          "source": "B5 size-class estimate; not measured"
+        }
+      }
+    },
+    "llama-swap/protolabsai-ornith-1-5-9b-mtp-gguf-q8-0-q8": {
+      "notes": "Local llama-swap model; $0 marginal cost.  The AAI placement is a size-class estimate, not a measurement.",
+      "placements": {
+        "low": {
+          "aai": 22.0,
+          "confidence": "low",
+          "date": "2026-11-29",
+          "source": "B5 size-class estimate; not measured"
+        }
+      }
+    },
+    "llama-swap/unsloth-gemma-4-26b-a4b-it-gguf-ud-iq4-nl-q8": {
+      "notes": "Local llama-swap model; $0 marginal cost.  The AAI placement is a size-class estimate, not a measurement.",
+      "placements": {
+        "low": {
+          "aai": 29.0,
+          "confidence": "low",
+          "date": "2026-11-29",
+          "source": "B5 size-class estimate; not measured"
+        }
+      }
+    },
+    "llama-swap/unsloth-gemma-4-31b-it-qat-gguf-ud-q4-k-xl-q8": {
+      "notes": "Local llama-swap model; $0 marginal cost.  The AAI placement is a size-class estimate, not a measurement.",
+      "placements": {
+        "low": {
+          "aai": 30.5,
+          "confidence": "low",
+          "date": "2026-11-29",
+          "source": "B5 size-class estimate; not measured"
+        }
+      }
+    },
     "meta/muse-spark-1.3": {
       "notes": "Not allowed in Pi; tracked for acceptance comparison.",
       "track_only": true
@@ -6991,6 +7172,12 @@
         ],
         "tool": "Agent"
       },
+      "local": {
+        "command": "pi --model {model_ref} --thinking {effort} --no-session -p \"$(cat {payload})\" < /dev/null",
+        "runs": [
+          "llama-swap"
+        ]
+      },
       "pi": {
         "command": "pi --model {model_ref} --thinking {effort} --no-session -p \"$(cat {payload})\" < /dev/null",
         "runs": [
@@ -7009,6 +7196,9 @@
         "harnesses": {
           "claude-code": {
             "billing": "subscription"
+          },
+          "local": {
+            "billing": "metered"
           },
           "pi": {
             "billing": "metered",
