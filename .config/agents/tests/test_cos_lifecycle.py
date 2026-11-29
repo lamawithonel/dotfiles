@@ -372,3 +372,20 @@ def test_digest_caps_at_five_and_flags_overdue(env: dict[str, str]) -> None:
     assert len(numbered) == 5
     assert "OVERDUE" in numbered[0]
     assert "2 more" in res.stdout
+
+
+def test_digest_skips_a_file_that_a_newer_one_replaces(env: dict[str, str]) -> None:
+    inbox = Path(env["COS_STATE_DIR"]) / "inbox"
+    for name, age_h in (
+        ("homelab-2026-11-26.md", 80),
+        ("homelab-2026-11-29.md", 3),
+        ("k3s-2026-11-24.md", 120),
+    ):
+        f = inbox / name
+        f.write_text(f"# {name}\n")
+        os.utime(f, (NOW - age_h * 3600, NOW - age_h * 3600))
+    res = run(env, "digest")
+    assert res.returncode == 0
+    assert "homelab-2026-11-26.md" not in res.stdout
+    assert "homelab-2026-11-29.md" in res.stdout
+    assert "k3s-2026-11-24.md" in res.stdout

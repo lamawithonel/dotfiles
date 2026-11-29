@@ -460,10 +460,27 @@ def cmd_start(args: argparse.Namespace) -> int:
     return 0 if code == 0 else EXIT_TOOL
 
 
-def inbox_items() -> list[dict[str, Any]]:
-    """One item per inbox file, oldest first, with its age in hours."""
-    items: list[dict[str, Any]] = []
+DATED_NAME = re.compile(r"-\d{4}-\d{2}-\d{2}$")
+
+
+def current_inbox_files() -> list[Path]:
+    """Inbox files, keeping only the newest file from each source.
+
+    A file named SOURCE-YYYY-MM-DD.md replaces every older file of the
+    same SOURCE, so only the newest one is still waiting.
+    """
+    newest: dict[str, Path] = {}
     for path in sorted((state_dir() / "inbox").glob("*.md")):
+        source = DATED_NAME.sub("", path.stem)
+        if source not in newest or path.name > newest[source].name:
+            newest[source] = path
+    return sorted(newest.values())
+
+
+def inbox_items() -> list[dict[str, Any]]:
+    """One item per current inbox file, oldest first, with its age in hours."""
+    items: list[dict[str, Any]] = []
+    for path in current_inbox_files():
         title = path.stem
         for line in path.read_text(encoding="utf-8").splitlines():
             if line.startswith("# "):
