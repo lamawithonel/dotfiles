@@ -124,6 +124,8 @@ reports.  A resource executive raises freezes on its resources.
 ## Lifecycle and names
 
 - Send the user a final report before your position ends.
+- Start each coordinator on demand.  Close it on IDLE and resume it
+  with `--resume`.  `cos-lifecycle` logs the start and stop.
 - A session that takes over your position reads the journal and
   resumes with the same supervisor, reports, and protocols.
 - When you end, your coordinators re-parent to the user.

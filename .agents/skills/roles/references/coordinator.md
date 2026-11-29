@@ -124,6 +124,8 @@ you.  You are a peer of the other coordinators of that executive.
 
 ## Lifecycle
 
+- Close your session on IDLE after your final report.  Your executive
+  resumes you with `--resume`.
 - Send your executive a final report before your position ends.
 - When your executive ends, you re-parent to the user.  Keep working
   and message only the user, until the user reassigns or ends you.

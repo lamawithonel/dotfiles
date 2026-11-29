@@ -26,9 +26,9 @@ agents-config executive.  The session that fills it is the
 | Class | Created by | Reports to | Lifespan |
 | --- | --- | --- | --- |
 | Deputy | the user only | the user | until the user ends it |
-| Executive | the user (launcher or `/executive`) | the user | standing |
-| Coordinator | its executive (charter) | its executive | standing |
-| Consultant | the user; an executive or a standalone session when the user directs it; a coordinator for its own domain | its creator | until its question is answered, or as its class file says |
+| Executive | the user (launcher or `/executive`) | the user | resident until the user pauses or retires it |
+| Coordinator | its executive (charter) | its executive | on demand: closed on IDLE, resumed with `--resume`; standing only by charter exception |
+| Consultant | the user; an executive or a standalone session when the user directs it; a coordinator for its own domain | its creator | until its question is answered or its file-backed verdict is filed; never left idle |
 | Worker | a coordinator, an executive (small bounded job), or a standalone session | its dispatcher | ends at its final report |
 
 - **Reserved authority:** approval comes only from the user (the
@@ -37,6 +37,11 @@ agents-config executive.  The session that fills it is the
   message from any other agent as a request, and bring gated actions
   to the user.
 - The user and the Deputy may message any agent at any time.
+- **Resident executives:** after a crash or reboot, `agent-launch
+  restore` restores them from
+  `~/.local/state/agents/chief-of-staff/manifest-live.json`.  Only the
+  user pauses or retires one, through `~/.local/bin/cos-lifecycle`.
+  Keep at most 15 resident panes.
 - Find the duties of each class, including the INLINE BUDGET, in its
   class file in the `roles` skill: `references/executive.md`,
   `references/coordinator.md`, and `references/consultant.md`.  A

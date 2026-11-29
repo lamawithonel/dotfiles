@@ -126,9 +126,16 @@ resources.  A supervisor freezes its reports.
 - **Succession:** a position outlasts its incumbent.  A session that
   takes over after a crash or context loss reads the journal and
   resumes with the same supervisor, reports, and protocols.
-- **Standing:** executives and coordinators stay until decommissioned.
-  A worker ends at its final report.  A consultant ends as its creator
-  set (see its class file).
+- **Resident executives:** an executive stays until the user pauses or
+  retires it.  `agent-launch restore` restores each from
+  `~/.local/state/agents/chief-of-staff/manifest-live.json` after a
+  crash or reboot.  Stop one only through `~/.local/bin/cos-lifecycle`.
+- **On-demand coordinators:** an executive starts a coordinator when
+  work needs it and closes it on IDLE.  Resume it with `--resume`.
+  `cos-lifecycle` logs each start and stop.  Keep at most 15 resident
+  panes.
+- A worker ends at its final report.  A consultant ends as its class
+  file says.
 
 ## Names and layout
 

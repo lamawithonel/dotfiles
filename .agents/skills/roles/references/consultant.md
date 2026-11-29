@@ -68,4 +68,7 @@ new tab for one purpose, which your first prompt states.
   user's question is answered.
 - A consultant of a coordinator ends when the coordinator's named
   workers finish, or when the coordinator's own question is answered.
+- Answer on demand.  When a task needs a lasting result, file a
+  signed verdict (`reviews/<topic>-<sha>.md`) and close at once.  Never
+  hold a dormant pane for days.
 - Your creator closes your tab.
