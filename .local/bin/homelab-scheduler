@@ -3,6 +3,7 @@
 #
 # Usage:
 #   homelab-scheduler [--pool POOL] --lane LANE [--min-mem-gib N]
+#                     [--min-vram-gib N] [--llama-swap-client]
 #                     [--eta-min N] [--timeout SEC] [--dry-run] -- CMD...
 #
 # It takes an exclusive flock on STATE/POOL/LANE.lock, checks the host,
@@ -16,6 +17,18 @@
 #   --lane LANE       Lane inside the pool: cpu, gpu, disk, or any name
 #                     of [a-z0-9._-].  Required.
 #   --min-mem-gib N   MemAvailable floor in GiB (default: 8).
+#   --min-vram-gib N  Lane gpu: VRAM the job needs free, in GiB
+#                     (default: 1).
+#   --llama-swap-client
+#                     Lane gpu: the caller uses a llama-swap model, so
+#                     VRAM held by llama-swap never refuses it.
+#   --llama-swap-model NAME
+#                     Lane gpu: the llama-swap model the caller last
+#                     used (env HOMELAB_LLAMA_SWAP_MODEL).
+#   --llama-swap-last-use EPOCH
+#                     Lane gpu: Unix time the caller last used it (env
+#                     HOMELAB_LLAMA_SWAP_LAST_USE).  With the model, it
+#                     raises confidence that nobody else uses the model.
 #   --eta-min N       Expected minutes, shown on the desktop semaphore
 #                     (default: 60).
 #   --timeout SEC     Give up waiting for the lock after SEC seconds
@@ -29,6 +42,44 @@
 # checks are future work: another pool takes the lock and records the
 # grant, nothing more.  This tool does not replace a mature scheduler,
 # such as the k3s or k8s scheduler, for that scheduler's own workloads.
+#
+# GPU lane and llama-swap: VRAM short of the need is not refused at
+# once.  llama-swap keeps models loaded for speed and unloads them on
+# its own TTL or pressure, so the scheduler asks whether llama-swap
+# holds the VRAM.  It reads three read-only sources, none of which
+# needs the network (a sandboxed command cannot reach localhost:8080):
+# the CPU time and memory of llama-swap.service's cgroup, the end of
+# the newest request in llama-swap's metrics.sqlite, and a sample file
+# in the lane's state directory.  Rules:
+#   - the caller is a llama-swap client: grant;
+#   - llama-swap holds no model (cgroup memory under
+#     HOMELAB_LLAMA_SWAP_MIN_MIB), or free plus reclaimable VRAM does
+#     not cover the need: an unknown holder, refuse;
+#   - the cgroup used CPU at HOMELAB_LLAMA_SWAP_BUSY_PCT or more since
+#     the last sample: active, refuse;
+#   - confidence sets the idle time required.  High (the caller's model
+#     is the last one served, its last use matches the newest request
+#     within HOMELAB_LLAMA_SWAP_SLACK_SEC, and no other model was
+#     served since): HOMELAB_LLAMA_SWAP_HIGH_IDLE_SEC (default 5).
+#     Medium (no expectation given, or other requests since): the
+#     grace period.  Low (another model is loaded, or the caller's last
+#     use is older than globalTTL): HOMELAB_LLAMA_SWAP_FOREIGN_GRACE_SEC
+#     (default 1800).  Less idle than required: refuse;
+#   - no sample from the last 10 minutes: idleness is unproven, refuse
+#     once and record a sample (a retry 1 s or more later decides);
+#   - a state source is unreadable: refuse, naming it;
+#   - otherwise idle past the grace period: grant, and unload only
+#     now, because the job needs the room, with
+#     POST HOMELAB_LLAMA_SWAP_URL/api/models/unload, then re-read the
+#     VRAM (waiting up to HOMELAB_LLAMA_SWAP_WAIT_SEC, default 10) and
+#     grant only if the need now fits.  An unreachable API (always, in
+#     a sandbox) or an unload that frees too little refuses with 75,
+#     naming the TTL time left (globalTTL in HOMELAB_LLAMA_SWAP_CONFIG,
+#     default ~/.config/llama-swap/config.yaml, minus the idle time).
+# Reclaimable VRAM is used VRAM minus HOMELAB_LLAMA_SWAP_OTHER_GIB, the
+# footprint presumed to belong to the desktop.  sysfs has no per-process
+# VRAM, so this is an estimate.  Every decision, grant or refusal, is
+# logged in grants.jsonl with its evidence in the "gpu" field.
 #
 # Caps: "podman run" and "podman build" get --cgroup-parent=
 # claude-builds.slice --memory=26g --memory-swap=30g
@@ -46,6 +97,19 @@
 #                          homelab-semaphore)
 #   HOMELAB_CALLER         caller name for the log (default: user name)
 #   HOMELAB_MIN_HOME_GIB   home free-space floor in GiB (default: 20)
+#   HOMELAB_LLAMA_SWAP_GRACE_SEC   idle seconds before llama-swap's VRAM is
+#                          reclaimable (default: 600)
+#   HOMELAB_LLAMA_SWAP_BUSY_PCT    cgroup CPU percent of one core that
+#                          counts as active (default: 5)
+#   HOMELAB_LLAMA_SWAP_MIN_MIB     cgroup memory that shows a loaded model
+#                          (default: 1024)
+#   HOMELAB_LLAMA_SWAP_OTHER_GIB   VRAM presumed held by others (default: 2)
+#   HOMELAB_LLAMA_SWAP_CGROUP      llama-swap.service cgroup directory
+#                          (default: the user's app.slice unit)
+#   HOMELAB_LLAMA_SWAP_DB          metrics.sqlite (default:
+#                          ~/.local/state/llama-swap/metrics.sqlite)
+#   HOMELAB_LLAMA_SWAP_URL         API base for the unload (default:
+#                          http://localhost:8080)
 #   HOMELAB_PROC           /proc root (default: /proc), for tests
 #   HOMELAB_SYSFS          /sys root (default: /sys), for tests
 #
@@ -63,11 +127,22 @@ readonly PROC_ROOT="${HOMELAB_PROC:-/proc}"
 readonly SYS_ROOT="${HOMELAB_SYSFS:-/sys}"
 readonly MIN_HOME_GIB="${HOMELAB_MIN_HOME_GIB:-20}"
 readonly SEM_PREFIX='homelab-scheduler:'
+readonly LS_GRACE_SEC="${HOMELAB_LLAMA_SWAP_GRACE_SEC:-600}"
+readonly LS_BUSY_PCT="${HOMELAB_LLAMA_SWAP_BUSY_PCT:-5}"
+readonly LS_MIN_MIB="${HOMELAB_LLAMA_SWAP_MIN_MIB:-1024}"
+readonly LS_OTHER_GIB="${HOMELAB_LLAMA_SWAP_OTHER_GIB:-2}"
+readonly LS_DB="${HOMELAB_LLAMA_SWAP_DB:-${HOME}/.local/state/llama-swap/metrics.sqlite}"
+readonly LS_CONFIG="${HOMELAB_LLAMA_SWAP_CONFIG:-${HOME}/.config/llama-swap/config.yaml}"
+readonly LS_SLACK_SEC="${HOMELAB_LLAMA_SWAP_SLACK_SEC:-120}"
+readonly LS_HIGH_IDLE_SEC="${HOMELAB_LLAMA_SWAP_HIGH_IDLE_SEC:-5}"
+readonly LS_FOREIGN_GRACE_SEC="${HOMELAB_LLAMA_SWAP_FOREIGN_GRACE_SEC:-1800}"
+readonly LS_WAIT_SEC="${HOMELAB_LLAMA_SWAP_WAIT_SEC:-10}"
+readonly LS_URL="${HOMELAB_LLAMA_SWAP_URL:-http://localhost:8080}"
 
 _usage() {
 	cat <<- EOF
 		Usage: ${SELF_NAME} [--pool POOL] --lane LANE [--min-mem-gib N]
-		       [--eta-min N] [--timeout SEC] [--dry-run] -- CMD...
+		       [--min-vram-gib N] [--llama-swap-client] [--eta-min N] [--timeout SEC] [--dry-run] -- CMD...
 
 		Take the lock for POOL/LANE, check the host (local pool only),
 		run CMD under a kernel memory cap, and release the lock.
@@ -150,8 +225,221 @@ _check_home() {
 		|| _refuse "home dataset has $((_free_kib / 1048576)) GiB free, below ${MIN_HOME_GIB} GiB"
 }
 
-# GPU lane: every card with VRAM counters needs 1 GiB free and a
-# hwmon temp1_input below 85 C.
+# llama-swap state, read-only and without the network.  Sets LS_ERR
+# (non-empty when a source is unreadable), LS_LOADED_MIB, LS_IDLE_S,
+# LS_BUSY (0 or 1), LS_NOBASE (0 or 1), and LS_EVIDENCE.
+_ls_state() {
+	LS_ERR=''
+	LS_NOBASE=0
+	LS_BUSY=0
+	LS_IDLE_S=0
+	LS_LOADED_MIB=0
+	_cg="${HOMELAB_LLAMA_SWAP_CGROUP:-${SYS_ROOT}/fs/cgroup/user.slice/user-$(id -u).slice/user@$(id -u).service/app.slice/llama-swap.service}"
+	_usage=''
+	if [ -r "${_cg}/cpu.stat" ] && [ -r "${_cg}/memory.current" ]; then
+		while read -r _k _v _; do
+			[ "$_k" = 'usage_usec' ] && _usage="$_v" && break
+		done < "${_cg}/cpu.stat"
+		read -r _bytes < "${_cg}/memory.current"
+		LS_LOADED_MIB=$((_bytes / 1048576))
+	fi
+	if ! _num_ok "$_usage"; then
+		LS_ERR='the llama-swap cgroup is unreadable'
+		return 0
+	fi
+	if ! command -v sqlite3 > /dev/null 2>&1 || [ ! -r "$LS_DB" ]; then
+		LS_ERR='llama-swap metrics.sqlite is unreadable'
+		return 0
+	fi
+	_q='select coalesce(max(ts_created + duration_ms / 1000), 0), coalesce((select model_id from activity order by ts_created desc, id desc limit 1), '"'-'"'), 0 from activity'
+	if [ -n "$LS_MODEL" ] && [ -n "$LS_LAST_USE" ]; then
+		_q="select coalesce(max(ts_created + duration_ms / 1000), 0), coalesce((select model_id from activity order by ts_created desc, id desc limit 1), '-'), (select count(*) from activity where model_id <> '${LS_MODEL}' and ts_created + duration_ms / 1000 > $((LS_LAST_USE - LS_SLACK_SEC))) from activity"
+	fi
+	_row="$(sqlite3 -readonly -separator ' ' "$LS_DB" "$_q" 2> /dev/null)" || _row=''
+	read -r _end LS_LAST_MODEL LS_OTHER_N <<- EOF
+		${_row}
+	EOF
+	if ! _num_ok "$_end" || ! _num_ok "$LS_OTHER_N"; then
+		LS_ERR='llama-swap metrics.sqlite has no activity table'
+		return 0
+	fi
+	_clean "$LS_LAST_MODEL"
+	LS_LAST_MODEL="$CLEAN"
+	LS_END="$_end"
+	_sample="${POOL_DIR}/llama-swap.sample"
+	_p_epoch=0
+	_p_usage=0
+	_p_busy=0
+	if [ -r "$_sample" ]; then
+		read -r _p_epoch _p_usage _p_busy < "$_sample" || :
+	fi
+	_num_ok "$_p_epoch" || _p_epoch=0
+	_num_ok "$_p_usage" || _p_usage=0
+	_num_ok "$_p_busy" || _p_busy=0
+	_dt=$((EPOCH - _p_epoch))
+	_busy_at="$_p_busy"
+	_write=1
+	_pct=0
+	if [ "$_p_epoch" -eq 0 ] || [ "$_dt" -gt 600 ] || [ "$_usage" -lt "$_p_usage" ]; then
+		LS_NOBASE=1
+	elif [ "$_dt" -lt 1 ]; then
+		_write=0
+	else
+		_pct=$(((_usage - _p_usage) * 100 / (_dt * 1000000)))
+		if [ "$_pct" -ge "$LS_BUSY_PCT" ]; then
+			LS_BUSY=1
+			_busy_at="$EPOCH"
+		fi
+	fi
+	if [ "$_write" -eq 1 ] && [ "$DRY_RUN" -eq 0 ]; then
+		echo "${EPOCH} ${_usage} ${_busy_at}" > "${_sample}.tmp" \
+			&& mv -f "${_sample}.tmp" "$_sample"
+	fi
+	_last="$_end"
+	if [ "$_busy_at" -gt "$_last" ]; then
+		_last="$_busy_at"
+	fi
+	LS_IDLE_S=$((EPOCH - _last))
+	[ "$LS_IDLE_S" -ge 0 ] || LS_IDLE_S=0
+	LS_EVIDENCE="last_model=${LS_LAST_MODEL} other_model_reqs=${LS_OTHER_N} loaded_mib=${LS_LOADED_MIB} idle_s=${LS_IDLE_S} grace_s=${LS_GRACE_SEC} cpu_pct=${_pct} busy_pct=${LS_BUSY_PCT} baseline=$((1 - LS_NOBASE))"
+}
+
+# A gpu decision that refuses: log it with its evidence, then refuse.
+_gpu_refuse() {
+	GPU_NOTE="decision=$1 $2"
+	if [ "$DRY_RUN" -eq 0 ]; then
+		_log_grant refuse 75
+	fi
+	_refuse "$3"
+}
+
+# One card is short of VRAM.  $1 card name, $2 free MiB, $3 used MiB.
+# Returns when llama-swap's VRAM is reclaimable or the caller is a
+# llama-swap client; refuses otherwise.
+_gpu_short() {
+	_ev="card=${1} free_mib=${2} need_mib=$((MIN_VRAM_GIB * 1024))"
+	if [ "$LS_CLIENT" -eq 1 ]; then
+		GPU_NOTE="decision=client ${_ev}"
+		return 0
+	fi
+	if [ -z "${LS_DONE:-}" ]; then
+		_ls_state
+		LS_DONE=1
+	fi
+	[ -z "$LS_ERR" ] \
+		|| _gpu_refuse refuse-unreadable "$_ev" "a GPU has under ${MIN_VRAM_GIB} GiB VRAM free and the llama-swap state unreadable: ${LS_ERR}"
+	_ev="${_ev} ${LS_EVIDENCE}"
+	_reclaim=$(($3 - LS_OTHER_MIB))
+	[ "$_reclaim" -ge 0 ] || _reclaim=0
+	{ [ "$LS_LOADED_MIB" -ge "$LS_MIN_MIB" ] && [ $(($2 + _reclaim)) -ge $((MIN_VRAM_GIB * 1024)) ]; } \
+		|| _gpu_refuse refuse-unknown "$_ev reclaimable_mib=${_reclaim}" \
+			"a GPU has under ${MIN_VRAM_GIB} GiB VRAM free and the holder is unknown (llama-swap does not hold enough)"
+	# Who used it last?  Confidence and the idle time it requires.
+	_ttl_cfg
+	_conf=medium
+	_why=no-expectation
+	_need_idle="$LS_GRACE_SEC"
+	if [ -n "$LS_MODEL" ] && [ -n "$LS_LAST_USE" ]; then
+		_age=$((EPOCH - LS_LAST_USE))
+		if [ "$_age" -gt "${TTL_CFG:-1800}" ]; then
+			_conf=low
+			_why=stale-last-use
+		elif [ "$LS_LAST_MODEL" != "$LS_MODEL" ]; then
+			_conf=low
+			_why=model-mismatch
+		elif [ "$LS_END" -gt $((LS_LAST_USE + LS_SLACK_SEC)) ] || [ "$LS_OTHER_N" -gt 0 ]; then
+			_conf=medium
+			_why=other-requests-since
+		else
+			_conf=high
+			_why=model-and-time-match
+		fi
+	elif [ -n "$LS_MODEL" ] || [ -n "$LS_LAST_USE" ]; then
+		_why=partial-expectation
+	fi
+	case "$_conf" in
+		high) _need_idle="$LS_HIGH_IDLE_SEC" ;;
+		low) _need_idle="$LS_FOREIGN_GRACE_SEC" ;;
+	esac
+	_ev="${_ev} conf=${_conf} why=${_why} need_idle_s=${_need_idle} expected=${LS_MODEL:--} last_use=${LS_LAST_USE:--}"
+	if [ "$LS_BUSY" -eq 1 ] || [ "$LS_IDLE_S" -lt "$_need_idle" ]; then
+		_gpu_refuse refuse-active "$_ev" \
+			"llama-swap is active or idle ${LS_IDLE_S} s, inside the ${_need_idle} s needed (${_conf} confidence: ${_why})"
+	fi
+	[ "$LS_NOBASE" -eq 0 ] \
+		|| _gpu_refuse refuse-nobaseline "$_ev" \
+			'no recent CPU baseline for llama-swap; one is recorded now, retry in a few seconds'
+	GPU_NOTE="decision=reclaim ${_ev} reclaimable_mib=${_reclaim}"
+	GPU_UNLOAD=1
+}
+
+# Free MiB of the emptiest-short card: sets GPU_MIN_FREE_MIB.
+_gpu_min_free() {
+	GPU_MIN_FREE_MIB=''
+	for _d in "${SYS_ROOT}"/class/drm/card*/device; do
+		[ -r "${_d}/mem_info_vram_total" ] || continue
+		read -r _tt < "${_d}/mem_info_vram_total"
+		read -r _uu < "${_d}/mem_info_vram_used"
+		_ff=$(((_tt - _uu) / 1048576))
+		if [ -z "$GPU_MIN_FREE_MIB" ] || [ "$_ff" -lt "$GPU_MIN_FREE_MIB" ]; then
+			GPU_MIN_FREE_MIB="$_ff"
+		fi
+	done
+}
+
+# Sets TTL_CFG from globalTTL in llama-swap's config (empty when unknown).
+_ttl_cfg() {
+	TTL_CFG=''
+	if [ -r "$LS_CONFIG" ]; then
+		while read -r _k _v _; do
+			[ "$_k" = 'globalTTL:' ] && TTL_CFG="$_v" && break
+		done < "$LS_CONFIG"
+	fi
+	_num_ok "$TTL_CFG" || TTL_CFG=''
+}
+
+# Seconds of llama-swap's globalTTL left, or "unknown".
+_ttl_left() {
+	_ttl_cfg
+	if [ -n "$TTL_CFG" ]; then
+		TTL_LEFT=$((TTL_CFG - LS_IDLE_S))
+		[ "$TTL_LEFT" -ge 0 ] || TTL_LEFT=0
+	else
+		TTL_LEFT=unknown
+	fi
+}
+
+# The job needs the room: unload through llama-swap's own API, then
+# grant only if the VRAM is really free.  An unreachable API cannot
+# free it before llama-swap's TTL, so that refuses.
+_gpu_unload() {
+	[ "$GPU_UNLOAD" -eq 1 ] || return 0
+	if [ "$DRY_RUN" -eq 1 ]; then
+		GPU_NOTE="${GPU_NOTE} unload=dry-run"
+		return 0
+	fi
+	_ttl_left
+	if ! curl -fsS -m 5 --connect-timeout 1 -X POST "${LS_URL}/api/models/unload" > /dev/null 2>&1; then
+		_gpu_refuse refuse-unload-unreachable "${GPU_NOTE#decision=reclaim } unload=unreachable ttl_left_s=${TTL_LEFT}" \
+			"llama-swap idle but unload unreachable (llama-swap's own TTL frees it in about ${TTL_LEFT} s)"
+	fi
+	_i=0
+	while [ "$_i" -lt "$LS_WAIT_SEC" ]; do
+		_gpu_min_free
+		[ "$GPU_MIN_FREE_MIB" -lt $((MIN_VRAM_GIB * 1024)) ] || break
+		sleep 1
+		_i=$((_i + 1))
+	done
+	_gpu_min_free
+	if [ "$GPU_MIN_FREE_MIB" -lt $((MIN_VRAM_GIB * 1024)) ]; then
+		_gpu_refuse refuse-unload-short "${GPU_NOTE#decision=reclaim } unload=done free_after_mib=${GPU_MIN_FREE_MIB} ttl_left_s=${TTL_LEFT}" \
+			"unload did not free enough (${GPU_MIN_FREE_MIB} MiB free, need $((MIN_VRAM_GIB * 1024)) MiB)"
+	fi
+	GPU_NOTE="${GPU_NOTE} unload=done free_after_mib=${GPU_MIN_FREE_MIB}"
+}
+
+# GPU lane: every card with VRAM counters needs MIN_VRAM_GIB free (or
+# VRAM that llama-swap holds idle) and a hwmon temp1_input below 85 C.
 _check_gpu() {
 	_found=0
 	for _dev in "${SYS_ROOT}"/class/drm/card*/device; do
@@ -159,8 +447,11 @@ _check_gpu() {
 		_found=1
 		read -r _total < "${_dev}/mem_info_vram_total"
 		read -r _used < "${_dev}/mem_info_vram_used"
-		[ $(((_total - _used) / 1048576)) -ge 1024 ] \
-			|| _refuse 'a GPU has under 1 GiB VRAM free'
+		_free_mib=$(((_total - _used) / 1048576))
+		if [ "$_free_mib" -lt $((MIN_VRAM_GIB * 1024)) ]; then
+			_card="${_dev%/device}"
+			_gpu_short "${_card##*/}" "$_free_mib" $((_used / 1048576))
+		fi
 		for _t in "${_dev}"/hwmon/hwmon*/temp1_input; do
 			[ -r "$_t" ] || continue
 			read -r _temp < "$_t"
@@ -168,6 +459,7 @@ _check_gpu() {
 		done
 	done
 	[ "$_found" -eq 1 ] || _refuse 'no GPU with VRAM counters in sysfs'
+	_gpu_unload
 }
 
 _host_checks() {
@@ -187,9 +479,9 @@ _clean() {
 }
 
 _log_grant() {
-	printf '{"ts":"%s","event":"%s","caller":"%s","pool":"%s","lane":"%s","cmd":"%s","wait_ms":%s,"mem_avail_gib":%s.%s,"exit_code":%s}\n' \
+	printf '{"ts":"%s","event":"%s","caller":"%s","pool":"%s","lane":"%s","cmd":"%s","wait_ms":%s,"mem_avail_gib":%s.%s,"exit_code":%s,"gpu":"%s"}\n' \
 		"$ISO" "$1" "$CALLER" "$POOL" "$LANE" \
-		"$CMD_NAME" "$WAIT_MS" "$((MEM_GIB_TENTHS / 10))" "$((MEM_GIB_TENTHS % 10))" "$2" \
+		"$CMD_NAME" "$WAIT_MS" "$((MEM_GIB_TENTHS / 10))" "$((MEM_GIB_TENTHS % 10))" "$2" "$GPU_NOTE" \
 		>> "${POOL_DIR}/grants.jsonl"
 }
 
@@ -252,24 +544,36 @@ POOL='local'
 LANE=''
 MIN_MEM_GIB=8
 ETA_MIN=60
+MIN_VRAM_GIB=1
+LS_CLIENT=0
+LS_MODEL="${HOMELAB_LLAMA_SWAP_MODEL:-}"
+LS_LAST_USE="${HOMELAB_LLAMA_SWAP_LAST_USE:-}"
+GPU_NOTE=''
+GPU_UNLOAD=0
 TIMEOUT=''
 DRY_RUN=0
 
 while [ "$#" -gt 0 ]; do
 	case "$1" in
-		--pool | --lane | --min-mem-gib | --eta-min | --timeout)
+		--pool | --lane | --min-mem-gib | --eta-min | --timeout | --min-vram-gib | --llama-swap-model | --llama-swap-last-use)
 			[ "$#" -ge 2 ] || _fail "$1 needs a value"
 			case "$1" in
 				--pool) POOL="$2" ;;
 				--lane) LANE="$2" ;;
 				--min-mem-gib) MIN_MEM_GIB="$2" ;;
 				--eta-min) ETA_MIN="$2" ;;
+				--min-vram-gib) MIN_VRAM_GIB="$2" ;;
+				--llama-swap-model) LS_MODEL="$2" ;;
+				--llama-swap-last-use) LS_LAST_USE="$2" ;;
 				--timeout) TIMEOUT="$2" ;;
 			esac
 			shift
 			;;
 		--dry-run)
 			DRY_RUN=1
+			;;
+		--llama-swap-client)
+			LS_CLIENT=1
 			;;
 		-h | --help)
 			_usage
@@ -291,6 +595,11 @@ _name_ok "$POOL" || _fail "bad pool name: ${POOL}"
 [ -n "$LANE" ] || _fail '--lane is required'
 _name_ok "$LANE" || _fail "bad lane name: ${LANE}"
 _num_ok "$MIN_MEM_GIB" || _fail '--min-mem-gib must be a whole number'
+_num_ok "$MIN_VRAM_GIB" || _fail '--min-vram-gib must be a whole number'
+case "$LS_MODEL" in
+	*[!A-Za-z0-9._:/-]*) _fail '--llama-swap-model has characters outside [A-Za-z0-9._:/-]' ;;
+esac
+[ -z "$LS_LAST_USE" ] || _num_ok "$LS_LAST_USE" || _fail '--llama-swap-last-use must be a Unix time in seconds'
 _num_ok "$ETA_MIN" || _fail '--eta-min must be a whole number'
 [ -z "$TIMEOUT" ] || _num_ok "$TIMEOUT" || _fail '--timeout must be a whole number'
 [ "$#" -gt 0 ] || _fail 'no command after --'
@@ -318,7 +627,11 @@ fi
 _tick
 _t0="$NOW_MS"
 
+[ "${HOMELAB_LLAMA_SWAP_CLIENT:-0}" != 1 ] || LS_CLIENT=1
+LS_OTHER_MIB=$((LS_OTHER_GIB * 1024))
+
 if [ "$DRY_RUN" -eq 1 ]; then
+	_stamp
 	_host_checks
 	exec 9> "${POOL_DIR}/${LANE}.lock"
 	flock -n 9 || _refuse "lock ${POOL}/${LANE} is held"
