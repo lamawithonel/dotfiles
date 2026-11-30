@@ -366,9 +366,14 @@ _gpu_short() {
 		_gpu_refuse refuse-active "$_ev" \
 			"llama-swap is active or idle ${LS_IDLE_S} s, inside the ${_need_idle} s needed (${_conf} confidence: ${_why})"
 	fi
-	[ "$LS_NOBASE" -eq 0 ] \
-		|| _gpu_refuse refuse-nobaseline "$_ev" \
+	if [ "$LS_NOBASE" -eq 1 ]; then
+		if [ "$DRY_RUN" -eq 1 ]; then
+			_gpu_refuse refuse-nobaseline "$_ev" \
+				'dry run: no recent CPU baseline for llama-swap; a real run records one and decides on retry'
+		fi
+		_gpu_refuse refuse-nobaseline "$_ev" \
 			'no recent CPU baseline for llama-swap; one is recorded now, retry in a few seconds'
+	fi
 	GPU_NOTE="decision=reclaim ${_ev} reclaimable_mib=${_reclaim}"
 	GPU_UNLOAD=1
 }

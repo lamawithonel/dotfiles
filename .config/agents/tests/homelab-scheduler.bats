@@ -340,6 +340,15 @@ curl_stub() {
 	[ ! -e "${HOMELAB_SCHEDULER_DIR}/local/llama-swap.sample" ]
 }
 
+@test "gpu/llama-swap: a dry run does not claim a baseline is recorded" {
+	gpu_card 8192 7700
+	ls_state 6000 2000 5000000 none 0
+	run "$SCRIPT" --lane gpu --min-mem-gib 1 --dry-run -- echo no
+	[ "$status" -eq 75 ]
+	[[ "$output" == *'dry run: no recent CPU baseline'* ]]
+	[[ "$output" != *'is recorded now'* ]]
+}
+
 @test "gpu/llama-swap: a refusal is logged with its evidence" {
 	gpu_card 8192 7700
 	ls_state 6000 5 5000000 30 5000000
