@@ -242,19 +242,40 @@ ls_state() {
 	fi
 }
 
-# A curl stub that logs its arguments, succeeds, and sets the used VRAM
-# of card0 to $STUB_USED_MIB (when set).
+# A stub unload helper: it answers each request file the scheduler
+# writes with a result file (status $STUB_STATUS, default unloaded),
+# logs the request, and sets the used VRAM of card0 to $STUB_USED_MIB
+# (when set).  It ends by itself after 30 s.
 curl_stub() {
-	mkdir -p "${BATS_TEST_TMPDIR}/bin"
-	printf '#!/bin/sh\necho "$*" >> "%s/curl.log"\n[ -z "${STUB_USED_MIB:-}" ] || echo $((STUB_USED_MIB * 1048576)) > "%s/class/drm/card0/device/mem_info_vram_used"\n' \
-		"$BATS_TEST_TMPDIR" "$HOMELAB_SYSFS" > "${BATS_TEST_TMPDIR}/bin/curl"
-	chmod +x "${BATS_TEST_TMPDIR}/bin/curl"
-	export PATH="${BATS_TEST_TMPDIR}/bin:${PATH}"
+	export STUB_REQ="${HOMELAB_SCHEDULER_DIR}/local/unload-requests"
+	export STUB_RES="${XDG_STATE_HOME}/homelab-unload-helper/results"
+	export STUB_LOG="${BATS_TEST_TMPDIR}/helper.log"
+	export STUB_VRAM="${HOMELAB_SYSFS}/class/drm/card0/device/mem_info_vram_used"
+	mkdir -p "$STUB_RES"
+	cat > "${BATS_TEST_TMPDIR}/helper-stub.sh" <<- 'EOF'
+		#!/bin/sh
+		i=0
+		while [ "$i" -lt 300 ]; do
+			for f in "$STUB_REQ"/*.json; do
+				[ -e "$f" ] || continue
+				id="$(basename "$f" .json)"
+				cat "$f" >> "$STUB_LOG"
+				rm -f "$f"
+				[ -z "${STUB_USED_MIB:-}" ] || echo $((STUB_USED_MIB * 1048576)) > "$STUB_VRAM"
+				printf '{"v": 1, "id": "%s", "status": "%s", "reason": "%s", "ts": 1}\n' \
+					"$id" "${STUB_STATUS:-unloaded}" "${STUB_REASON:-ok}" > "${STUB_RES}/${id}.tmp"
+				mv "${STUB_RES}/${id}.tmp" "${STUB_RES}/${id}.json"
+			done
+			sleep 0.1
+			i=$((i + 1))
+		done
+	EOF
+	sh "${BATS_TEST_TMPDIR}/helper-stub.sh" > /dev/null 2>&1 &
 }
 
 @test "gpu/llama-swap: idle past the grace period grants once the unload frees room" {
-	curl_stub
 	export STUB_USED_MIB=1000
+	curl_stub
 	gpu_card 8192 7700
 	ls_state 6000 2000 5000000 30 5000000
 	run "$SCRIPT" --lane gpu --min-mem-gib 1 -- echo gpu-ok
@@ -290,8 +311,8 @@ curl_stub() {
 }
 
 @test "gpu/llama-swap: the grace period is a setting" {
-	curl_stub
 	export STUB_USED_MIB=1000
+	curl_stub
 	gpu_card 8192 7700
 	ls_state 6000 100 5000000 30 5000000
 	HOMELAB_LLAMA_SWAP_GRACE_SEC=60 run "$SCRIPT" --lane gpu --min-mem-gib 1 -- echo ok
@@ -360,12 +381,12 @@ curl_stub() {
 }
 
 @test "gpu/llama-swap: it unloads through the API only when the job needs room" {
-	curl_stub
 	export STUB_USED_MIB=1000
+	curl_stub
 	gpu_card 8192 7700
 	ls_state 6000 2000 5000000 30 5000000
 	"$SCRIPT" --lane gpu --min-mem-gib 1 -- true
-	grep -q 'api/models/unload' "${BATS_TEST_TMPDIR}/curl.log"
+	grep -q '"model":"m1"' "${BATS_TEST_TMPDIR}/helper.log"
 	run jq -r 'select(.event == "grant") | .gpu' "$GRANTS"
 	[[ "$output" == *'unload=done'* ]]
 }
@@ -374,32 +395,26 @@ curl_stub() {
 	curl_stub
 	gpu_card 8192 1024
 	"$SCRIPT" --lane gpu --min-mem-gib 1 -- true
-	[ ! -e "${BATS_TEST_TMPDIR}/curl.log" ]
+	[ ! -e "${BATS_TEST_TMPDIR}/helper.log" ]
 }
 
-@test "gpu/llama-swap: an unreachable unload refuses with the TTL left" {
-	mkdir -p "${BATS_TEST_TMPDIR}/bin"
-	printf '#!/bin/sh\nexit 7\n' > "${BATS_TEST_TMPDIR}/bin/curl"
-	chmod +x "${BATS_TEST_TMPDIR}/bin/curl"
-	export PATH="${BATS_TEST_TMPDIR}/bin:${PATH}"
+@test "gpu/llama-swap: an absent unload helper refuses with the TTL left" {
+	export HOMELAB_UNLOAD_WAIT_SEC=1
 	printf 'globalTTL: 1800\n' > "${BATS_TEST_TMPDIR}/config.yaml"
 	export HOMELAB_LLAMA_SWAP_CONFIG="${BATS_TEST_TMPDIR}/config.yaml"
 	gpu_card 8192 7700
 	ls_state 6000 2000 5000000 30 5000000
 	run "$SCRIPT" --lane gpu --min-mem-gib 1 -- echo no
 	[ "$status" -eq 75 ]
-	[[ "$output" == *'llama-swap idle but unload unreachable'* ]]
+	[[ "$output" == *'unload helper is absent or silent'* ]]
 	[[ "$output" != 'no' ]]
 	run jq -r 'select(.event == "refuse") | .gpu' "$GRANTS"
-	[[ "$output" == *'decision=refuse-unload-unreachable'* ]]
+	[[ "$output" == *'decision=refuse-unload-silent'* ]]
 	[[ "$output" == *'ttl_left_s=0'* ]]
 }
 
-@test "gpu/llama-swap: an unreachable unload names the TTL left" {
-	mkdir -p "${BATS_TEST_TMPDIR}/bin"
-	printf '#!/bin/sh\nexit 7\n' > "${BATS_TEST_TMPDIR}/bin/curl"
-	chmod +x "${BATS_TEST_TMPDIR}/bin/curl"
-	export PATH="${BATS_TEST_TMPDIR}/bin:${PATH}"
+@test "gpu/llama-swap: an absent unload helper names the TTL left" {
+	export HOMELAB_UNLOAD_WAIT_SEC=1
 	printf 'globalTTL: 4000\n' > "${BATS_TEST_TMPDIR}/config.yaml"
 	export HOMELAB_LLAMA_SWAP_CONFIG="${BATS_TEST_TMPDIR}/config.yaml"
 	gpu_card 8192 7700
@@ -410,8 +425,8 @@ curl_stub() {
 }
 
 @test "gpu/llama-swap: an unload that frees too little refuses" {
-	curl_stub
 	export STUB_USED_MIB=7600
+	curl_stub
 	export HOMELAB_LLAMA_SWAP_WAIT_SEC=1
 	gpu_card 8192 7700
 	ls_state 6000 2000 5000000 30 5000000
@@ -442,8 +457,8 @@ ls_other_row() {
 }
 
 conf_setup() { # $1 idle seconds
-	curl_stub
 	export STUB_USED_MIB=1000
+	curl_stub
 	gpu_card 8192 7700
 	ls_state 6000 "$1" 5000000 30 5000000
 }
@@ -534,4 +549,51 @@ conf_setup() { # $1 idle seconds
 	[ "$status" -eq 64 ]
 	run "$SCRIPT" --lane gpu --llama-swap-last-use soon -- true
 	[ "$status" -eq 64 ]
+}
+
+@test "gpu/unload-helper: a refusing helper refuses the lane with its reason" {
+	export STUB_STATUS=refused STUB_REASON='llama-swap active'
+	curl_stub
+	gpu_card 8192 7700
+	ls_state 6000 2000 5000000 30 5000000
+	run "$SCRIPT" --lane gpu --min-mem-gib 1 -- echo no
+	[ "$status" -eq 75 ]
+	[[ "$output" == *'helper answered refused: llama-swap active'* ]]
+	run jq -r 'select(.event == "refuse") | .gpu' "$GRANTS"
+	[[ "$output" == *'decision=refuse-unload-helper'* ]]
+	[[ "$output" == *'req=r'* ]]
+}
+
+@test "gpu/unload-helper: the grant logs the request id" {
+	export STUB_USED_MIB=1000
+	curl_stub
+	gpu_card 8192 7700
+	ls_state 6000 2000 5000000 30 5000000
+	run "$SCRIPT" --lane gpu --min-mem-gib 1 -- echo ok
+	[ "$status" -eq 0 ]
+	run jq -r 'select(.event == "grant") | .gpu' "$GRANTS"
+	[[ "$output" == *'req=r'* ]]
+	[ "$(stat -c %a "${HOMELAB_SCHEDULER_DIR}/local/unload-requests")" = 700 ]
+}
+
+@test "gpu/unload-helper: the request names only the last served model" {
+	export STUB_USED_MIB=1000
+	curl_stub
+	gpu_card 8192 7700
+	LS_LAST=model-x ls_state 6000 2000 5000000 30 5000000
+	"$SCRIPT" --lane gpu --min-mem-gib 1 -- true
+	jq -e '.model == "model-x" and .v == 1 and (.id | test("^r[0-9]+p[0-9]+$"))' "${BATS_TEST_TMPDIR}/helper.log"
+}
+
+@test "gpu/unload-helper: the helper idle floor reason is reported" {
+	export STUB_STATUS=refused STUB_REASON='helper idle floor not met (600 s; llama-swap idle 12 s)'
+	curl_stub
+	gpu_card 8192 7700
+	ls_state 6000 2000 5000000 30 5000000
+	run "$SCRIPT" --lane gpu --min-mem-gib 1 --llama-swap-model m1 \
+		--llama-swap-last-use "$(($(date +%s) - 2000))" -- echo no
+	[ "$status" -eq 75 ]
+	[[ "$output" == *'helper idle floor not met (600 s; llama-swap idle 12 s)'* ]]
+	run jq -r 'select(.event == "refuse") | .gpu' "$GRANTS"
+	[[ "$output" == *'decision=refuse-unload-floor'* ]]
 }

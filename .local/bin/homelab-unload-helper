@@ -1,0 +1,415 @@
+#!/usr/bin/env python3
+"""homelab-unload-helper -- unload an idle llama-swap model on request.
+
+Runs outside the sandbox (systemd user service, started by a path unit).
+It reads request files that homelab-scheduler writes into the request
+directory, re-checks llama-swap's own state, and unloads at most the one
+model a request names.  Requests are untrusted: only the model name, the
+id, and the time are read from them.
+
+The request directory (and its parents) can be written by any sandboxed
+session, so the helper never follows a symlink there: it opens the
+directory with O_NOFOLLOW, checks owner and mode, and does every
+operation through the directory descriptor.  Results, the log, and the
+rate-limit file live in a private directory the sandbox cannot write.
+Design: notes/c2u-unload-helper-design.md in the reforms packet.
+
+Usage: homelab-unload-helper [--once]
+
+Environment (all optional):
+  HOMELAB_UNLOAD_REQ          request dir (default ~/.local/state/agents/
+                              homelab-scheduler/local/unload-requests)
+  HOMELAB_UNLOAD_PRIV         private dir (default ~/.local/state/
+                              homelab-unload-helper)
+  HOMELAB_UNLOAD_ROOT         no symlink allowed below this dir (HOME)
+  HOMELAB_UNLOAD_URL          llama-swap base URL (http://localhost:8080)
+  HOMELAB_UNLOAD_DB           llama-swap metrics.sqlite
+  HOMELAB_UNLOAD_CGROUP       llama-swap.service cgroup directory
+  HOMELAB_UNLOAD_MIN_IDLE_SEC idle seconds required (600, the medium tier);
+                              a request's claims never lower it
+  HOMELAB_UNLOAD_BUSY_PCT     cgroup CPU percent counted as active (5)
+  HOMELAB_UNLOAD_CPU_WINDOW_S CPU sample window in seconds (1)
+  HOMELAB_UNLOAD_MIN_INTERVAL seconds between unloads (30)
+  HOMELAB_UNLOAD_STALE_S      oldest accepted request age (60)
+"""
+
+import contextlib
+import json
+import os
+import re
+import sqlite3
+import stat
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+HOME = os.path.expanduser("~")
+STATE = os.environ.get("XDG_STATE_HOME", f"{HOME}/.local/state")
+REQ_DIR = os.environ.get(
+    "HOMELAB_UNLOAD_REQ", f"{STATE}/agents/homelab-scheduler/local/unload-requests"
+)
+PRIV_DIR = os.environ.get("HOMELAB_UNLOAD_PRIV", f"{STATE}/homelab-unload-helper")
+ROOT = os.environ.get("HOMELAB_UNLOAD_ROOT", HOME)
+URL = os.environ.get("HOMELAB_UNLOAD_URL", "http://localhost:8080").rstrip("/")
+DB = os.environ.get(
+    "HOMELAB_UNLOAD_DB", f"{HOME}/.local/state/llama-swap/metrics.sqlite"
+)
+CGROUP = os.environ.get(
+    "HOMELAB_UNLOAD_CGROUP",
+    f"/sys/fs/cgroup/user.slice/user-{os.getuid()}.slice/"
+    f"user@{os.getuid()}.service/app.slice/llama-swap.service",
+)
+MIN_IDLE = float(os.environ.get("HOMELAB_UNLOAD_MIN_IDLE_SEC", "600"))
+HIGH_IDLE = 5.0  # only for an identified client, see client_identified()
+BUSY_PCT = float(os.environ.get("HOMELAB_UNLOAD_BUSY_PCT", "5"))
+CPU_WINDOW = float(os.environ.get("HOMELAB_UNLOAD_CPU_WINDOW_S", "1"))
+MIN_INTERVAL = float(os.environ.get("HOMELAB_UNLOAD_MIN_INTERVAL", "30"))
+STALE = float(os.environ.get("HOMELAB_UNLOAD_STALE_S", "60"))
+MAX_BYTES = 2048
+MAX_PER_RUN = 20
+ID_RE = re.compile(r"[a-z0-9]{8,40}")
+REQ_RE = re.compile(r"[a-z0-9]{8,40}\.json")
+MODEL_RE = re.compile(r"[A-Za-z0-9._:/-]{1,200}")
+DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+
+PRIV = -1  # private directory descriptor
+RES = -1  # results directory descriptor
+
+
+class Refuse(Exception):
+    """The request fails a check: answer "refused"."""
+
+
+class Failure(Exception):
+    """A source is unreadable or the unload failed: answer "error"."""
+
+
+class Unsafe(Exception):
+    """A directory is not what it must be: stop the whole run."""
+
+
+def log(event):
+    """Log to stderr (the journal) and to the jsonl file, never through a link."""
+    event["ts"] = int(time.time())
+    line = json.dumps(event, sort_keys=True)
+    print(line, file=sys.stderr, flush=True)
+    if PRIV < 0:
+        return
+    flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC
+    try:
+        fd = os.open("helper.jsonl", flags, 0o600, dir_fd=PRIV)
+    except OSError as err:
+        print(f"cannot open the log file: {err}", file=sys.stderr, flush=True)
+        return
+    with os.fdopen(fd, "a", encoding="utf-8") as f:
+        f.write(line + "\n")
+
+
+def check_dir(fd, label):
+    """The directory must be ours, mode 0700, and a real directory."""
+    st = os.fstat(fd)
+    if not stat.S_ISDIR(st.st_mode):
+        raise Unsafe(f"{label} is not a directory")
+    if st.st_uid != os.getuid():
+        raise Unsafe(f"{label} is not owned by this user")
+    if stat.S_IMODE(st.st_mode) != 0o700:
+        raise Unsafe(f"{label} mode is {stat.S_IMODE(st.st_mode):o}, not 700")
+
+
+def no_symlinks(path):
+    """No component of PATH below ROOT may be a symlink."""
+    path, root = os.path.abspath(path), os.path.abspath(ROOT)
+    if not path.startswith(root.rstrip("/") + "/"):
+        raise Unsafe(f"{path} is not below {root}")
+    cur = root
+    for part in path[len(root) :].strip("/").split("/"):
+        cur = os.path.join(cur, part)
+        try:
+            st = os.lstat(cur)
+        except FileNotFoundError:
+            return
+        if stat.S_ISLNK(st.st_mode):
+            raise Unsafe(f"{cur} is a symlink")
+
+
+def walk_open(path):
+    """Open PATH one component at a time from ROOT, never following a link.
+
+    An absolute path opened in one call follows links in its parent
+    components, so a parent swapped for a link after no_symlinks() would
+    still be followed.  Each step here uses O_NOFOLLOW on one name.
+    """
+    path, root = os.path.abspath(path), os.path.abspath(ROOT)
+    if not path.startswith(root.rstrip("/") + "/"):
+        raise Unsafe(f"{path} is not below {root}")
+    fd = os.open(root, DIR_FLAGS)
+    try:
+        for part in path[len(root) :].strip("/").split("/"):
+            nxt = os.open(part, DIR_FLAGS, dir_fd=fd)
+            os.close(fd)
+            fd = nxt
+    except OSError:
+        os.close(fd)
+        raise
+    return fd
+
+
+def open_dir(path, label, create=False, dir_fd=None):
+    """Open a directory without following a link, creating it 0700 if asked."""
+    if create:
+        with contextlib.suppress(FileExistsError):
+            os.mkdir(path, 0o700, dir_fd=dir_fd)
+    try:
+        fd = (
+            os.open(path, DIR_FLAGS, dir_fd=dir_fd)
+            if dir_fd is not None
+            else walk_open(path)
+        )
+    except OSError as err:
+        raise Unsafe(f"cannot open {label}: {err.strerror}") from err
+    try:
+        check_dir(fd, label)
+    except Unsafe:
+        os.close(fd)
+        raise
+    return fd
+
+
+def write_result(rid, status, reason):
+    body = json.dumps(
+        {"v": 1, "id": rid, "status": status, "reason": reason, "ts": int(time.time())}
+    )
+    tmp = f"{rid}.tmp"
+    with contextlib.suppress(OSError):
+        os.unlink(tmp, dir_fd=RES)  # unlinks a planted link, never its target
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC
+    fd = os.open(tmp, flags, 0o600, dir_fd=RES)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(body + "\n")
+    os.rename(tmp, f"{rid}.json", src_dir_fd=RES, dst_dir_fd=RES)
+
+
+def http(method, path):
+    req = urllib.request.Request(URL + path, method=method)
+    if method == "POST":
+        req.data = b""
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            return resp.read(1 << 20)
+    except (urllib.error.URLError, OSError, ValueError) as err:
+        raise Failure(f"llama-swap unreachable: {err}") from err
+
+
+def running():
+    """Map of loaded model -> state, from GET /running."""
+    try:
+        data = json.loads(http("GET", "/running"))
+        out = {}
+        for item in data["running"]:
+            out[str(item["model"])] = str(item.get("state", "ready"))
+        return out
+    except (ValueError, KeyError, TypeError) as err:
+        raise Failure(f"unexpected /running reply: {err}") from err
+
+
+def last_request_end():
+    try:
+        con = sqlite3.connect(f"file:{DB}?mode=ro", uri=True, timeout=2)
+        try:
+            row = con.execute(
+                "select coalesce(max(ts_created + duration_ms / 1000), 0) from activity"
+            ).fetchone()
+        finally:
+            con.close()
+        return int(row[0])
+    except sqlite3.Error as err:
+        raise Failure(f"metrics.sqlite unreadable: {err}") from err
+
+
+def cpu_usec():
+    try:
+        with open(f"{CGROUP}/cpu.stat", encoding="utf-8") as f:
+            for line in f:
+                key, _, val = line.partition(" ")
+                if key == "usage_usec":
+                    return int(val)
+    except (OSError, ValueError) as err:
+        raise Failure(f"llama-swap cgroup unreadable: {err}") from err
+    raise Failure("llama-swap cgroup has no usage_usec")
+
+
+def client_identified(rid):
+    """True when llama-swap's newest request came from the requester.
+
+    llama-swap logs only ip:127.0.0.1 and metrics.sqlite is readable by
+    every sandboxed session, so no client can be identified today.  The
+    high idle tier (5 s) stays closed until this can say yes.
+    """
+    return False
+
+
+def check_idle(rid):
+    floor = HIGH_IDLE if client_identified(rid) else MIN_IDLE
+    idle = time.time() - last_request_end()
+    if idle < floor:
+        raise Refuse(
+            f"helper idle floor not met ({int(floor)} s; llama-swap idle {int(idle)} s)"
+        )
+    t0, u0 = time.time(), cpu_usec()
+    time.sleep(CPU_WINDOW)
+    dt, du = time.time() - t0, cpu_usec() - u0
+    pct = du * 100 / (dt * 1e6) if dt > 0 else 0
+    if pct >= BUSY_PCT:
+        raise Refuse(f"llama-swap active: cgroup CPU {pct:.0f}%")
+
+
+def seconds_since_last_unload():
+    """Seconds since the last unload; MIN_INTERVAL when there is none."""
+    try:
+        fd = os.open("last", os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=PRIV)
+    except FileNotFoundError:
+        return MIN_INTERVAL
+    except OSError as err:
+        raise Failure(f"rate-limit file is unsafe: {err.strerror}") from err
+    with os.fdopen(fd, encoding="utf-8") as f:
+        try:
+            return time.time() - float(f.read(64))
+        except ValueError:
+            return MIN_INTERVAL
+
+
+def record_unload():
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW | os.O_CLOEXEC
+    fd = os.open("last", flags, 0o600, dir_fd=PRIV)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(f"{time.time()}\n")
+
+
+def parse(dirfd, name):
+    """Return (id, model, dry) from a request file, or raise Refuse."""
+    try:
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=dirfd)
+    except OSError as err:
+        raise Refuse("cannot open the request") from err
+    with os.fdopen(fd, "rb") as f:
+        if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+            raise Refuse("not a regular file")
+        raw = f.read(MAX_BYTES + 1)
+    if len(raw) > MAX_BYTES:
+        raise Refuse("request too large")
+    try:
+        req = json.loads(raw.decode("utf-8"))
+    except ValueError as err:
+        raise Refuse("malformed JSON") from err
+    if not isinstance(req, dict) or req.get("v") != 1:
+        raise Refuse("bad shape or version")
+    rid, model, ts = req.get("id"), req.get("model"), req.get("ts")
+    if not isinstance(rid, str) or not ID_RE.fullmatch(rid) or name != rid + ".json":
+        raise Refuse("bad id")
+    if not isinstance(model, str) or not MODEL_RE.fullmatch(model):
+        raise Refuse("bad model name")
+    if isinstance(ts, bool) or not isinstance(ts, (int, float)):
+        raise Refuse("bad time")
+    if not time.time() - STALE <= ts <= time.time() + 5:
+        raise Refuse("stale request")
+    return rid, model, req.get("dry") is True
+
+
+def decide(rid, model, dry):
+    """Run every check, then unload.  Returns (status, reason)."""
+    state = running().get(model)
+    if state is None:
+        raise Refuse("model is not loaded")
+    if state != "ready":
+        raise Refuse(f"model state is {state}, not ready")
+    check_idle(rid)
+    if seconds_since_last_unload() < MIN_INTERVAL:
+        raise Refuse("rate limit: an unload ran moments ago")
+    if dry:
+        return "dry-ok", "all checks passed; dry run unloads nothing"
+    http("POST", "/api/models/unload/" + urllib.parse.quote(model, safe=""))
+    try:
+        record_unload()
+    except OSError as err:
+        log({"event": "warning", "reason": f"cannot record the unload: {err}"})
+    for _ in range(10):
+        if model not in running():
+            return "unloaded", "model unloaded"
+        time.sleep(0.5)
+    raise Failure("unload accepted but the model is still loaded")
+
+
+def remove_request(dirfd, name):
+    """Unlink NAME only if it is a regular file (never a link or a directory)."""
+    try:
+        st = os.stat(name, dir_fd=dirfd, follow_symlinks=False)
+        if stat.S_ISREG(st.st_mode):
+            os.unlink(name, dir_fd=dirfd)
+    except OSError:
+        pass
+
+
+def handle(dirfd, name):
+    rid = name[:-5]
+    model = None
+    try:
+        rid, model, dry = parse(dirfd, name)
+        status, reason = decide(rid, model, dry)
+    except Refuse as err:
+        status, reason = "refused", str(err)
+    except Failure as err:
+        status, reason = "error", str(err)
+    except Exception as err:  # noqa: BLE001 - never unload on a surprise
+        status, reason = "error", f"internal error: {type(err).__name__}"
+    try:
+        write_result(rid, status, reason)
+    except OSError as err:
+        log({"event": "warning", "id": rid, "reason": f"no result written: {err}"})
+    log({"event": status, "id": rid, "model": model, "reason": reason})
+    remove_request(dirfd, name)
+
+
+def prune_results():
+    now = time.time()
+    for name in os.listdir(RES):
+        if not name.endswith(".json"):
+            continue
+        try:
+            st = os.stat(name, dir_fd=RES, follow_symlinks=False)
+            if stat.S_ISREG(st.st_mode) and now - st.st_mtime > 3600:
+                os.unlink(name, dir_fd=RES)
+        except OSError:
+            pass
+
+
+def run():
+    global PRIV, RES
+    try:
+        no_symlinks(PRIV_DIR)
+        os.makedirs(os.path.dirname(PRIV_DIR), exist_ok=True)
+        PRIV = open_dir(PRIV_DIR, "private dir", create=True)
+        RES = open_dir("results", "results dir", create=True, dir_fd=PRIV)
+        no_symlinks(REQ_DIR)
+        reqfd = open_dir(REQ_DIR, "request dir")
+    except Unsafe as err:
+        log({"event": "unsafe", "reason": str(err)})
+        return 1
+    try:
+        names = sorted(n for n in os.listdir(reqfd) if REQ_RE.fullmatch(n))
+        for n in names[MAX_PER_RUN:]:
+            remove_request(reqfd, n)
+            log({"event": "dropped", "reason": "rate limit: too many requests"})
+        for name in names[:MAX_PER_RUN]:
+            handle(reqfd, name)
+        prune_results()
+    finally:
+        os.close(reqfd)
+    return 0
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] not in ([], ["--once"]):
+        sys.exit("usage: homelab-unload-helper [--once]")
+    sys.exit(run())

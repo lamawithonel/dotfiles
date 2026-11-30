@@ -69,11 +69,14 @@
 #     once and record a sample (a retry 1 s or more later decides);
 #   - a state source is unreadable: refuse, naming it;
 #   - otherwise idle past the grace period: grant, and unload only
-#     now, because the job needs the room, with
-#     POST HOMELAB_LLAMA_SWAP_URL/api/models/unload, then re-read the
+#     now, because the job needs the room.  A sandbox cannot reach
+#     llama-swap, so the lane writes a request file for the host-side
+#     homelab-unload-helper (units in ~/.config/systemd/user), waits
+#     up to HOMELAB_UNLOAD_WAIT_SEC for its result, then re-reads the
 #     VRAM (waiting up to HOMELAB_LLAMA_SWAP_WAIT_SEC, default 10) and
-#     grant only if the need now fits.  An unreachable API (always, in
-#     a sandbox) or an unload that frees too little refuses with 75,
+#     grants only if the need now fits.  A helper that is absent,
+#     silent, or refusing, or an unload that frees too little, refuses
+#     with 75,
 #     naming the TTL time left (globalTTL in HOMELAB_LLAMA_SWAP_CONFIG,
 #     default ~/.config/llama-swap/config.yaml, minus the idle time).
 # Reclaimable VRAM is used VRAM minus HOMELAB_LLAMA_SWAP_OTHER_GIB, the
@@ -108,8 +111,11 @@
 #                          (default: the user's app.slice unit)
 #   HOMELAB_LLAMA_SWAP_DB          metrics.sqlite (default:
 #                          ~/.local/state/llama-swap/metrics.sqlite)
-#   HOMELAB_LLAMA_SWAP_URL         API base for the unload (default:
-#                          http://localhost:8080)
+#   HOMELAB_UNLOAD_WAIT_SEC        wait for the unload helper's answer
+#                          (default: 15)
+#   HOMELAB_UNLOAD_PRIV            the helper's private dir; the lane
+#                          reads results/ there (default: XDG state/
+#                          homelab-unload-helper)
 #   HOMELAB_PROC           /proc root (default: /proc), for tests
 #   HOMELAB_SYSFS          /sys root (default: /sys), for tests
 #
@@ -137,7 +143,8 @@ readonly LS_SLACK_SEC="${HOMELAB_LLAMA_SWAP_SLACK_SEC:-120}"
 readonly LS_HIGH_IDLE_SEC="${HOMELAB_LLAMA_SWAP_HIGH_IDLE_SEC:-5}"
 readonly LS_FOREIGN_GRACE_SEC="${HOMELAB_LLAMA_SWAP_FOREIGN_GRACE_SEC:-1800}"
 readonly LS_WAIT_SEC="${HOMELAB_LLAMA_SWAP_WAIT_SEC:-10}"
-readonly LS_URL="${HOMELAB_LLAMA_SWAP_URL:-http://localhost:8080}"
+readonly UNLOAD_PRIV_DIR="${HOMELAB_UNLOAD_PRIV:-${XDG_STATE_HOME}/homelab-unload-helper}"
+readonly UNLOAD_WAIT_SEC="${HOMELAB_UNLOAD_WAIT_SEC:-15}"
 
 _usage() {
 	cat <<- EOF
@@ -414,9 +421,38 @@ _ttl_left() {
 	fi
 }
 
-# The job needs the room: unload through llama-swap's own API, then
-# grant only if the VRAM is really free.  An unreachable API cannot
-# free it before llama-swap's TTL, so that refuses.
+# Ask the host-side helper (homelab-unload-helper) to unload the model.
+# A sandboxed command cannot reach llama-swap's API, so the request is
+# a file; the helper re-checks llama-swap and answers with a result
+# file.  Sets REQ_ID and REQ_STATUS (unloaded, refused, error, or
+# silent) and REQ_REASON.
+_unload_request() {
+	REQ_ID="r${NOW_MS}p$$"
+	REQ_STATUS=silent
+	REQ_REASON=''
+	_rq="${POOL_DIR}/unload-requests"
+	_rs="${UNLOAD_PRIV_DIR}/results"
+	[ -d "$_rq" ] || (umask 077 && mkdir -p "$_rq")
+	_rf="${_rs}/${REQ_ID}.json"
+	printf '{"v":1,"id":"%s","model":"%s","ts":%s,"dry":false}\n' \
+		"$REQ_ID" "$LS_LAST_MODEL" "$EPOCH" > "${_rq}/${REQ_ID}.tmp"
+	mv -f "${_rq}/${REQ_ID}.tmp" "${_rq}/${REQ_ID}.json"
+	_w=0
+	while [ "$_w" -lt $((UNLOAD_WAIT_SEC * 5)) ]; do
+		if [ -r "$_rf" ]; then
+			REQ_STATUS="$(sed -n 's/.*"status": "\([a-z-]*\)".*/\1/p' "$_rf")"
+			REQ_REASON="$(sed -n 's/.*"reason": "\([^"]*\)".*/\1/p' "$_rf" | tr -cd 'A-Za-z0-9._@:+=/ ();,-')"
+			return 0
+		fi
+		sleep 0.2
+		_w=$((_w + 1))
+	done
+	rm -f "${_rq}/${REQ_ID}.json"
+}
+
+# The job needs the room: have the helper unload the model, then grant
+# only if the VRAM is really free.  No helper answer, or a refusal,
+# leaves the VRAM held until llama-swap's TTL, so that refuses.
 _gpu_unload() {
 	[ "$GPU_UNLOAD" -eq 1 ] || return 0
 	if [ "$DRY_RUN" -eq 1 ]; then
@@ -424,10 +460,34 @@ _gpu_unload() {
 		return 0
 	fi
 	_ttl_left
-	if ! curl -fsS -m 5 --connect-timeout 1 -X POST "${LS_URL}/api/models/unload" > /dev/null 2>&1; then
-		_gpu_refuse refuse-unload-unreachable "${GPU_NOTE#decision=reclaim } unload=unreachable ttl_left_s=${TTL_LEFT}" \
-			"llama-swap idle but unload unreachable (llama-swap's own TTL frees it in about ${TTL_LEFT} s)"
-	fi
+	case "$LS_LAST_MODEL" in
+		'' | - | *[!A-Za-z0-9._:/-]*)
+			_gpu_refuse refuse-unload-model "${GPU_NOTE#decision=reclaim } unload=no-model ttl_left_s=${TTL_LEFT}" \
+				"llama-swap idle but its loaded model is unknown (its TTL frees it in about ${TTL_LEFT} s)"
+			;;
+	esac
+	_unload_request
+	case "$REQ_STATUS" in
+		unloaded) ;;
+		silent)
+			_gpu_refuse refuse-unload-silent "${GPU_NOTE#decision=reclaim } req=${REQ_ID} unload=silent ttl_left_s=${TTL_LEFT}" \
+				"llama-swap idle but the unload helper is absent or silent after ${UNLOAD_WAIT_SEC} s (llama-swap's own TTL frees it in about ${TTL_LEFT} s)"
+			;;
+		refused)
+			case "$REQ_REASON" in
+				'helper idle floor not met'*)
+					_gpu_refuse refuse-unload-floor "${GPU_NOTE#decision=reclaim } req=${REQ_ID} unload=floor ttl_left_s=${TTL_LEFT}" \
+						"${REQ_REASON} (llama-swap's own TTL frees it in about ${TTL_LEFT} s)"
+					;;
+			esac
+			_gpu_refuse refuse-unload-helper "${GPU_NOTE#decision=reclaim } req=${REQ_ID} unload=${REQ_STATUS} ttl_left_s=${TTL_LEFT}" \
+				"llama-swap idle but the unload helper answered ${REQ_STATUS}: ${REQ_REASON} (llama-swap's own TTL frees it in about ${TTL_LEFT} s)"
+			;;
+		*)
+			_gpu_refuse refuse-unload-helper "${GPU_NOTE#decision=reclaim } req=${REQ_ID} unload=${REQ_STATUS} ttl_left_s=${TTL_LEFT}" \
+				"llama-swap idle but the unload helper answered ${REQ_STATUS}: ${REQ_REASON} (llama-swap's own TTL frees it in about ${TTL_LEFT} s)"
+			;;
+	esac
 	_i=0
 	while [ "$_i" -lt "$LS_WAIT_SEC" ]; do
 		_gpu_min_free
@@ -437,10 +497,10 @@ _gpu_unload() {
 	done
 	_gpu_min_free
 	if [ "$GPU_MIN_FREE_MIB" -lt $((MIN_VRAM_GIB * 1024)) ]; then
-		_gpu_refuse refuse-unload-short "${GPU_NOTE#decision=reclaim } unload=done free_after_mib=${GPU_MIN_FREE_MIB} ttl_left_s=${TTL_LEFT}" \
+		_gpu_refuse refuse-unload-short "${GPU_NOTE#decision=reclaim } req=${REQ_ID} unload=done free_after_mib=${GPU_MIN_FREE_MIB} ttl_left_s=${TTL_LEFT}" \
 			"unload did not free enough (${GPU_MIN_FREE_MIB} MiB free, need $((MIN_VRAM_GIB * 1024)) MiB)"
 	fi
-	GPU_NOTE="${GPU_NOTE} unload=done free_after_mib=${GPU_MIN_FREE_MIB}"
+	GPU_NOTE="${GPU_NOTE} req=${REQ_ID} unload=done free_after_mib=${GPU_MIN_FREE_MIB}"
 }
 
 # GPU lane: every card with VRAM counters needs MIN_VRAM_GIB free (or
