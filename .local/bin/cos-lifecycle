@@ -39,15 +39,80 @@ Gates:
     session id refuses the resume.  Afterwards it checks that the agent
     is idle with the old session id and (Claude Code) that /status shows
     the same name, working directory, and model.
+  - Startup and exit screens (Claude Code).  Before the exit, a restart
+    runs /status and records the session's own cwd (never herdr's pane
+    cwd): realpath, device, inode, owner, mode, repository root, the
+    worktree (name and kind, git or jj), a sha256 of .claude/settings.json,
+    .claude/settings.local.json, .mcp.json, and .claude/hooks, and the
+    .mcp.json servers that were enabled.  A worktree session resumes with
+    `-- --worktree NAME`, and flags the resume does not restore
+    (--add-dir, --settings, --mcp-config, and the like) are passed again
+    from the recorded launch line.  A restart answers a screen only when
+    that record proves the answer, re-reads until the highlight is on the
+    wanted option, then presses enter, and logs the screen, the option,
+    and the evidence in lifecycle.jsonl:
+      trust prompt          Yes, only when the named path has the recorded
+                            realpath, device, inode, owner, mode, and
+                            repository root;
+      worktree exit prompt  Keep (never Remove), only for a recorded
+                            worktree at the recorded path;
+      resume prompt         Resume;
+      MCP approval prompt   "Use this MCP server", only for one server
+                            that was enabled before the stop.
+    Any other screen, a screen whose text does not parse, and a screen
+    the record does not prove exit 5 with "needs the user: SCREEN in
+    PANE" and send no key.  Before the resume line is typed the pane
+    must show a fresh shell prompt.  A worktree notice ("no longer
+    exists", "Could not verify", "Did not re-enter", "Could not
+    re-enter") or a resume error fails the restart (exit 4).  After the
+    resume, /status must show the recorded cwd, and any change of the
+    config fingerprint is logged by file name (restart-fingerprint) but
+    does not stop the restart.  The tool never writes ~/.claude.json or
+    any settings key.
+  - Pi sessions.  The roster names a Pi row from its session file (the
+    latest session_info), else from a three-part terminal title `PI -
+    NAME - BASENAME` (`PI - BASENAME` is no name), and derives the class
+    from that name, so a Pi executive keeps the --user-word gate; a row
+    with no name is never stopped without --user-word.  The model and
+    thinking come from the session file's last assistant message (the
+    model_change entry lags).  Pi has no /status.  Before the stop the
+    tool refuses to type while any dialog is open, then records the
+    session file, its cwd, the trust state, and the visible footer
+    (cwd, name, provider, model, thinking, MCP, think, pi-rules, sandbox).
+    A cut footer, one under 110 columns, or one with a field missing
+    refuses.  Only the `visible` screen of a Pi pane is read.  The resume
+    always goes through the agent-launch line, never the printed
+    `pi --session` line, which drops the appended system prompt.  It
+    takes model and thinking from the running footer as provider/id,
+    types the session cwd (`--cwd`, so `env -C DIR pi ...`: no fork
+    prompt), passes `--session-dir` when the file is outside Pi's default
+    directory, and passes `-e` flags again.  After it the same session
+    file and the same cwd, name, provider, model, and thinking must show,
+    with no blocked project server; a changed MCP, think, pi-rules, or
+    sandbox count is only logged (restart-footer-warning).
+    Pi screens: "Trust project folder?" is answered "Trust (this session
+    only)" only for the recorded folder AND when the record proves it was
+    trusted (nearest trust.json entry true, no --no-approve, no "not
+    trusted" notice).  An untrusted or unknown record stops; answering
+    "Do not trust" awaits a user ruling.  "Allow project MCP server" is
+    answered Allow only for a server in mcp-project-approvals.json before
+    the stop AND when .pi/mcp.json and .mcp.json still hash as recorded.
+    The fork prompt, a missing session cwd, the resume picker, "Press any
+    key", the MCP sign-in import, sandbox and MCP tool approvals, and the
+    rpiv questionnaire are never answered: exit 5, no key.  A model that
+    cannot be restored, an unknown model, or "No session found" fails the
+    restart (exit 4).  The tool never writes ~/.pi/agent/trust.json
+    (COS_PI_DIR moves the Pi directory).
 
 Environment (for tests): COS_STATE_DIR, COS_HERDR, COS_AGENT_LAUNCH,
 COS_PROC, COS_NOW (epoch seconds), COS_ACTOR, COS_SELF, COS_CLAUDE_SESSIONS_DIR
-(default ~/.claude/sessions), COS_WAIT_S
-(restart wait, default 90), COS_POLL_S (poll gap, default 1).
+(default ~/.claude/sessions), COS_CLAUDE_JSON (default ~/.claude.json, read
+only), COS_PI_DIR (default ~/.pi/agent, read only), COS_WAIT_S (restart wait,
+default 90), COS_POLL_S (poll gap, default 1).
 Per-unit systemd scopes are out: systemd-run fails inside bubblewrap.
 
 Exit codes: 0 ok; 1 drift; 2 usage; 3 refused by a gate; 4 tool failed;
-5 a restart stopped at a prompt only the user can answer (folder trust).
+5 a restart stopped at a screen only the user can answer.
 """
 
 from __future__ import annotations
@@ -55,13 +120,18 @@ from __future__ import annotations
 import argparse
 import calendar
 import fcntl
+import hashlib
 import json
 import os
 import re
+import shlex
+import stat
 import subprocess
 import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import asdict, dataclass
+from dataclasses import field as dataclass_field
 from pathlib import Path
 from typing import Any, Final
 
@@ -90,6 +160,144 @@ TRUST_PROMPT: Final[re.Pattern[str]] = re.compile(
 )
 SLUG: Final[re.Pattern[str]] = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
 PRINTED_RESUME: Final[re.Pattern[str]] = re.compile(r"--(?:resume|session)[ =](\S+)")
+MARK: Final[str] = "❯"
+BOX: Final[str] = " |│"
+FOOTER: Final[re.Pattern[str]] = re.compile(
+    r"Enter to (?:confirm|select)|Esc to (?:cancel|exit|go back)"
+    r"|enter select|escape/ctrl\+c cancel"  # Pi: cases/E1.md
+)
+RULE_LINE: Final[re.Pattern[str]] = re.compile("^\\s*\u2500{5,}\\s*$")
+PI_STATS: Final[re.Pattern[str]] = re.compile(
+    "^\\s*(?:\u2191\\S+ \u2193\\S+ R\\S+ CH\\S+ )?\\d+(?:\\.\\d+)?%/\\S+ \\(auto\\)"
+)
+PI_EXT_LINE: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:think:\w+|pi-rules: \d+ rules|Sandbox: \d+ domains|MCP: \d+ servers?)"
+)
+PI_UNTRUSTED_NOTICE: Final[re.Pattern[str]] = re.compile(
+    r"This project is not trusted\. Project \.pi resources"
+)
+MARKS: Final[str] = MARK + "\u2192"  # the highlight: Claude Code, then Pi
+OPTIONISH: Final[re.Pattern[str]] = re.compile(
+    rf"^(?:\s*[{MARKS}]|\s*\d+\.\s|\s{{2,}}\S)"
+)
+OPTION_PREFIX: Final[re.Pattern[str]] = re.compile(
+    rf"^\s*(?:[{MARKS}])?\s*(?:\d+\.\s+)?"
+)
+PROMPT_LINE: Final[re.Pattern[str]] = re.compile(rf"[$#%>{MARK}]\s*$")
+TRUST_PATH: Final[re.Pattern[str]] = re.compile(
+    r"Accessing workspace:[ \t]*\n\s*([/~][^\n]*?)[ \t]*\n"
+)
+STAYS_AT: Final[re.Pattern[str]] = re.compile(r"Stays at (\S.*?)\s*$")
+MCP_NAMES: Final[re.Pattern[str]] = re.compile(
+    r"New MCP (servers?) found in \.mcp\.json:?[ \t]*([^\n]*)"
+)
+WORKTREE_TRUST_ERROR: Final[re.Pattern[str]] = re.compile(
+    r"Workspace trust not yet accepted"
+)
+# Notices and errors that mean the session runs without its worktree, or not at all.
+RESUME_FAILURES: Final[tuple[re.Pattern[str], ...]] = tuple(
+    re.compile(p)
+    for p in (
+        r"Your worktree .+? no longer exists",
+        r"Could not verify your worktree [^\n]*",
+        r"Did not re-enter your worktree [^\n]*",
+        r"Could not re-enter your worktree [^\n]*",
+        r"No conversation found with session ID[^\n]*",
+        r"This conversation is already open in another running Claude session",
+        r"Can't open[^\n]*running in another terminal",
+    )
+)
+PI_TITLE: Final[str] = "\u03c0"
+PI_BULLET: Final[str] = "\u2022"
+PI_FOOTER_LINE: Final[re.Pattern[str]] = re.compile(
+    rf"^(?P<cwd>[~/]\S*)(?: \([^)]*\))? {PI_BULLET} (?P<name>.+?)\s*$", re.MULTILINE
+)
+PI_FOOTER_MODEL: Final[re.Pattern[str]] = re.compile(
+    rf"\((?P<provider>[^)]+)\) (?P<model>\S+) {PI_BULLET} (?:thinking )?(?P<thinking>\w+)"
+)
+PI_FOOTER_EXT: Final[Mapping[str, re.Pattern[str]]] = {
+    "mcp": re.compile(r"MCP: (\d+) servers? enabled"),
+    "mcp_blocked": re.compile(r"\((\d+) blocked by project trust\)"),
+    "think": re.compile(r"think:(\w+)"),
+    "rules": re.compile(r"pi-rules: (\d+) rules"),
+    "sandbox": re.compile(r"Sandbox: (\d+ domains, \d+ write paths)"),
+}
+PI_CONFIG_FILES: Final[tuple[str, ...]] = (
+    ".pi/settings.json",
+    ".pi/mcp.json",
+    ".pi/sandbox.json",
+    ".mcp.json",
+)
+# Pi dialogs the restart never answers: (screen name, pattern).  Herdr does not
+# show them as blocked, so the pane text is the only sign.
+PI_STOPS: Final[tuple[tuple[str, re.Pattern[str]], ...]] = tuple(
+    (label, re.compile(pattern))
+    for label, pattern in (
+        ("pi fork prompt", r"Fork this session into current directory\?"),
+        ("pi fork prompt", r"Session found in different project:"),
+        ("pi missing cwd prompt", r"Session cwd does not exist"),
+        ("pi keypress prompt", r"Press any key to continue"),
+        ("pi sign-in prompt", r"built-in MCP is signed in to"),
+        ("pi sandbox prompt", r"Allow for this session only|Abort \(keep blocked\)"),
+        ("pi tool approval prompt", r"MCP: \S+ wants to run"),
+        ("pi script tool prompt", r"Allow project script tool"),
+        ("pi question prompt", r"Waiting for your answer"),
+        ("pi resume picker", r"Resume Session \("),
+    )
+)
+# Pi lines that mean the model or the session did not come back as recorded.
+PI_FAILURES: Final[tuple[re.Pattern[str], ...]] = tuple(
+    re.compile(pattern)
+    for pattern in (
+        r"Warning: Could not restore model [^\n]*",
+        r'Warning: Model "[^"\n]*" not found[^\n]*',
+        r"No session found matching [^\n]*",
+        r'Error: Model "[^"\n]*" not found[^\n]*',
+    )
+)
+PI_FOOTER_STRICT: Final[tuple[str, ...]] = (
+    "cwd",
+    "name",
+    "provider",
+    "model",
+    "thinking",
+)
+PI_FOOTER_COUNTS: Final[tuple[str, ...]] = ("mcp", "think", "rules", "sandbox")
+PI_MIN_COLUMNS: Final[int] = 110
+PI_TRUST_PATH: Final[re.Pattern[str]] = re.compile(
+    r"Trust project folder\?[ \t]*\n\s*([/~][^\n]*?)[ \t]*\n"
+)
+PI_MCP_NAME: Final[re.Pattern[str]] = re.compile(
+    'Allow project MCP server\\s+[\u201c"](.+?)[\u201d"]\\?'
+)
+CONFIG_FILES: Final[tuple[str, ...]] = (
+    ".claude/settings.json",
+    ".claude/settings.local.json",
+    ".mcp.json",
+)
+HOOKS_DIR: Final[str] = ".claude/hooks"
+# Flags a resume does not restore (Claude Code docs); a restart passes them again.
+NOT_RESTORED: Final[frozenset[str]] = frozenset(
+    {
+        "--mcp-config",
+        "--plugin-dir",
+        "--add-dir",
+        "--settings",
+        "--fallback-model",
+        "-e",
+        "--extension",
+        "--tools",
+        "--allowedTools",
+        "--disallowedTools",
+    }
+)
+# Flags that agent-launch builds again itself for a class.
+LAUNCH_BUILDS: Final[Mapping[str, frozenset[str]]] = {
+    "coordinator": frozenset({"--allowedTools", "--disallowedTools"}),
+    "consultant": frozenset(
+        {"--tools", "--mcp-config", "--allowedTools", "--disallowedTools"}
+    ),
+}
 
 
 class Refused(Exception):
@@ -227,6 +435,89 @@ def flag_value(launch: str, flag: str) -> str | None:
     return match.group(1) if match else None
 
 
+def pi_session_info(path: str | None) -> dict[str, str]:
+    """cwd, name, model, and thinking from a Pi session file (latest entry wins)."""
+    out: dict[str, str] = {}
+    if not path:
+        return out
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                try:
+                    item = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(item, dict):
+                    absorb_pi_entry(out, item)
+    except OSError:
+        return {}
+    return out
+
+
+def absorb_pi_entry(out: dict[str, str], item: Mapping[str, Any]) -> None:
+    """Fold one session-file entry into `out`."""
+    kind = item.get("type")
+    if kind == "session" and item.get("cwd"):
+        out["cwd"] = str(item["cwd"])
+    elif kind == "session_info" and item.get("name"):
+        out["name"] = str(item["name"])
+    elif kind == "model_change" and item.get("modelId"):
+        provider = item.get("provider")
+        model = str(item["modelId"])
+        out["model"] = f"{provider}/{model}" if provider else model
+    elif kind == "thinking_level_change":
+        level = item.get("thinkingLevel") or item.get("level")
+        if level:
+            out["thinking"] = str(level)
+    elif kind == "message":
+        absorb_assistant(out, item.get("message"))
+
+
+def absorb_assistant(out: dict[str, str], msg: Any) -> None:
+    """The running model and thinking: an assistant message beats model_change,
+    which lags after a model given on the command line (cases/C9.md)."""
+    if (
+        not isinstance(msg, dict)
+        or msg.get("role") != "assistant"
+        or not msg.get("model")
+    ):
+        return
+    provider = msg.get("provider")
+    out["model"] = f"{provider}/{msg['model']}" if provider else str(msg["model"])
+    if msg.get("thinkingLevel"):
+        out["thinking"] = str(msg["thinkingLevel"])
+
+
+def pi_session_path(agent: Mapping[str, Any]) -> str | None:
+    """The session file herdr reports for a Pi agent."""
+    sess = agent.get("agent_session") or {}
+    value = sess.get("value")
+    if agent.get("agent") == "pi" and sess.get("kind") == "path" and value:
+        return str(value)
+    return None
+
+
+def row_name(agent: Mapping[str, Any], info: Mapping[str, str]) -> tuple[str, bool]:
+    """The session name and whether it is a real name (not the pane id).
+
+    Pi titles its terminal `π - NAME - BASENAME`, so a Pi row takes the name
+    from the session file, else from a three-part title, never the raw title.
+    An unnamed session shows `π - BASENAME`: that is no name.
+    """
+    title = str(agent.get("terminal_title_stripped") or "")
+    if agent.get("agent") == "pi":
+        if info.get("name"):
+            return info["name"], True
+        parts = [part.strip() for part in title.split(" - ")]
+        if len(parts) > 2 and parts[0] == PI_TITLE and parts[1]:
+            return parts[1], True
+        if parts[0] == PI_TITLE:
+            return str(agent["pane_id"]), False  # `π - BASE` is no name
+    if title:
+        return title, True
+    return str(agent["pane_id"]), False
+
+
 def build_rows() -> dict[str, Any]:
     """Build the manifest from the live herdr roster."""
     agents = herdr_json("agent", "list")["result"]["agents"]
@@ -238,7 +529,8 @@ def build_rows() -> dict[str, Any]:
     prior = prior_rows()
     rows: list[dict[str, Any]] = []
     for agent in agents:
-        name = agent.get("terminal_title_stripped") or agent["pane_id"]
+        info = pi_session_info(pi_session_path(agent))
+        name, named = row_name(agent, info)
         old = prior.get(name)
         cls = infer_class(name, old)
         launch = str(old.get("launch", "")) if old else ""
@@ -255,11 +547,12 @@ def build_rows() -> dict[str, Any]:
                 "active_tab": space.get("active_tab_id") == agent["tab_id"],
                 "pane_id": agent["pane_id"],
                 "session": name,
+                "named": named,
                 "session_id": sess,
                 "cwd": agent.get("cwd"),
                 "cls": cls,
-                "model": flag_value(launch, "--model"),
-                "effort": flag_value(launch, "--effort"),
+                "model": flag_value(launch, "--model") or info.get("model"),
+                "effort": flag_value(launch, "--effort") or info.get("thinking"),
                 "status": agent.get("agent_status"),
                 "harness": agent.get("agent"),
                 "evictable": cls == "coordinator" and not NOT_EVICTABLE.search(name),
@@ -321,11 +614,16 @@ def drift(old: Mapping[str, Any], new: Mapping[str, Any]) -> list[str]:
 
 
 def gate_executive(row: Mapping[str, Any], user_word: str | None) -> None:
-    """Executives stop only on the user's word."""
+    """Executives, and rows with no real name, stop only on the user's word."""
     if row["cls"] in ("executive", "deputy") and not user_word:
         raise Refused(
             f"{row['session']} is class {row['cls']}: it stops only when the "
             'user pauses or retires it; pass --user-word "QUOTE"'
+        )
+    if row.get("named") is False and not user_word:
+        raise Refused(
+            f"{row['session']} has no session name, so its class is unknown: "
+            'it stops only with --user-word "QUOTE"'
         )
 
 
@@ -457,19 +755,34 @@ def herdr_text(*args: str) -> str:
     cmd = os.environ.get("COS_HERDR", "herdr")
     try:
         return subprocess.run(
-            [cmd, *args], capture_output=True, text=True, check=True
+            [cmd, *args],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=True,
         ).stdout
     except (OSError, subprocess.CalledProcessError) as err:
         raise ToolError(f"herdr {' '.join(args)} failed: {err}") from err
 
 
+PROGRESS: Final[object] = object()
+
+
 def wait_for(what: str, probe: Callable[[], Any]) -> Any:
-    """Poll `probe` until it returns something truthy, or time out."""
-    limit = time.monotonic() + float(os.environ.get("COS_WAIT_S", "90"))
+    """Poll `probe` until it returns something truthy, or time out.
+
+    A probe that returns PROGRESS made headway (it answered a screen): the
+    clock starts again.
+    """
+    span = float(os.environ.get("COS_WAIT_S", "90"))
     gap = float(os.environ.get("COS_POLL_S", "1"))
+    limit = time.monotonic() + span
     while True:
         found = probe()
-        if found:
+        if found is PROGRESS:
+            limit = time.monotonic() + span
+        elif found:
             return found
         if time.monotonic() >= limit:
             raise ToolError(f"timed out waiting for {what}")
@@ -540,10 +853,10 @@ def resume_token(value: str) -> str:
     """The id that --resume or --session takes for a herdr session value.
 
     Claude Code reports its id.  Pi reports the session file path, whose
-    name ends with _ID.jsonl.
+    name is TIMESTAMP_ID.jsonl; the id may hold underscores (cases/C7.md).
     """
     if value.endswith(".jsonl"):
-        return Path(value).stem.rsplit("_", 1)[-1]
+        return Path(value).stem.split("_", 1)[-1]
     return value
 
 
@@ -561,6 +874,939 @@ def launch_domain(name: str, cls: str) -> str:
     if not SLUG.match(domain):
         raise Refused(f"{name}: domain {domain!r} is not an agent-launch slug")
     return domain
+
+
+def needs_user(label: str, pane: str, why: str = "") -> NeedsUser:
+    """The stop for a screen only the user may answer."""
+    text = f"needs the user: {label} in {pane}"
+    return NeedsUser(f"{text} ({why})" if why else text)
+
+
+# --- recorded state -----------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class Recorded:
+    """What the session itself reports before the stop (never herdr's cwd)."""
+
+    cwd: str
+    realpath: str | None
+    dev: int | None
+    ino: int | None
+    uid: int | None
+    mode: int | None
+    repo_root: str | None
+    worktree: str | None
+    worktree_kind: str | None
+    fingerprint: Mapping[str, str]
+    mcp_enabled: tuple[str, ...]
+    footer: Mapping[str, str] = dataclass_field(default_factory=dict)
+    session_file: str | None = None
+    trust: str = "n/a"
+    trust_detail: Mapping[str, Any] = dataclass_field(default_factory=dict)
+
+
+def gitdir_main(gitfile: Path) -> Path | None:
+    """The main checkout of a git worktree whose `.git` file is `gitfile`."""
+    try:
+        text = gitfile.read_text(encoding="utf-8", errors="replace").strip()
+        found = re.match(r"gitdir:\s*(.+)", text)
+        if not found:
+            return None
+        gitdir = (gitfile.parent / found.group(1).strip()).resolve()
+    except OSError:
+        return None
+    return gitdir.parent.parent.parent if gitdir.parent.name == "worktrees" else None
+
+
+def jj_workspace_main(repofile: Path) -> Path | None:
+    """The main repository of a jj workspace whose `.jj/repo` file is `repofile`."""
+    try:
+        target = (
+            repofile.parent / repofile.read_text(encoding="utf-8").strip()
+        ).resolve()
+    except OSError:
+        return None
+    ok = target.name == "repo" and target.parent.name == ".jj"
+    return target.parent.parent if ok else None
+
+
+def repo_info(real: Path) -> tuple[str | None, str | None, str | None]:
+    """(repository root, worktree name, kind); a worktree reports its main repo."""
+    for folder in (real, *real.parents):
+        git, jj = folder / ".git", folder / ".jj" / "repo"
+        if git.is_file():
+            main = gitdir_main(git)
+            return (
+                (str(main), folder.name, "git") if main else (str(folder), None, None)
+            )
+        if jj.is_file():
+            main = jj_workspace_main(jj)
+            return (str(main), folder.name, "jj") if main else (str(folder), None, None)
+        if git.is_dir() or jj.is_dir():
+            return str(folder), None, None
+    return None, None, None
+
+
+def folder_facts(path: str) -> dict[str, Any] | None:
+    """Realpath, device, inode, owner, mode, and repo root; None when not a folder."""
+    try:
+        real = Path(path).resolve(strict=True)
+        st = real.stat()
+    except (OSError, RuntimeError):
+        return None
+    if not real.is_dir():
+        return None
+    return {
+        "realpath": str(real),
+        "dev": st.st_dev,
+        "ino": st.st_ino,
+        "uid": st.st_uid,
+        "mode": stat.S_IMODE(st.st_mode),
+        "repo_root": repo_info(real)[0],
+    }
+
+
+def sha256_file(path: Path) -> str:
+    """Hex digest of a file; a marker when it cannot be read."""
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        return "unreadable"
+
+
+def config_fingerprint(
+    root: Path, files: Sequence[str] = CONFIG_FILES, hooks_too: bool = True
+) -> dict[str, str]:
+    """sha256 of the folder's agent config: settings, .mcp.json, and hooks."""
+    out = {rel: sha256_file(root / rel) for rel in files if (root / rel).is_file()}
+    hooks = root / HOOKS_DIR
+    if hooks_too and hooks.is_dir():
+        digest = hashlib.sha256()
+        for path in sorted(p for p in hooks.rglob("*") if p.is_file()):
+            digest.update(f"{path.relative_to(hooks)}\0{sha256_file(path)}\n".encode())
+        out[HOOKS_DIR] = digest.hexdigest()
+    return out
+
+
+def load_json_dict(path: Path) -> dict[str, Any]:
+    """A JSON object from a file; empty when missing or unreadable."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def name_list(value: Any) -> set[str]:
+    """A set of strings from a JSON list."""
+    return {str(v) for v in value} if isinstance(value, list) else set()
+
+
+def mcp_enabled_names(real: Path) -> tuple[str, ...]:
+    """Server names in .mcp.json that were approved before the stop.
+
+    Reads ~/.claude.json (read only; this tool never writes it) and the
+    settings files for enabledMcpjsonServers, disabledMcpjsonServers, and
+    enableAllProjectMcpServers.
+    """
+    servers = load_json_dict(real / ".mcp.json").get("mcpServers")
+    declared = set(servers) if isinstance(servers, dict) else set()
+    json_path = Path(os.environ.get("COS_CLAUDE_JSON") or Path.home() / ".claude.json")
+    projects = load_json_dict(json_path).get("projects")
+    project = projects.get(str(real)) if isinstance(projects, dict) else None
+    sources = [
+        project if isinstance(project, dict) else {},
+        load_json_dict(real / ".claude/settings.local.json"),
+        load_json_dict(real / ".claude/settings.json"),
+        load_json_dict(Path.home() / ".claude/settings.json"),
+    ]
+    everything = any(s.get("enableAllProjectMcpServers") is True for s in sources)
+    enabled = set().union(*(name_list(s.get("enabledMcpjsonServers")) for s in sources))
+    disabled = set().union(
+        *(name_list(s.get("disabledMcpjsonServers")) for s in sources)
+    )
+    return tuple(
+        sorted(
+            n for n in declared if (everything or n in enabled) and n not in disabled
+        )
+    )
+
+
+def panel_value(lines: Sequence[str], label: str) -> str | None:
+    """The value of a `label:` line of the /status panel."""
+    for line in lines:
+        body = line.strip(BOX).strip()
+        if body.lower().startswith(f"{label}:"):
+            return body[len(label) + 1 :].strip()
+    return None
+
+
+def status_panel(pane: str, rid: str) -> list[str]:
+    """Open /status, wait for the panel of session `rid`, close it, return lines."""
+    herdr = os.environ.get("COS_HERDR", "herdr")
+    run_tool([herdr, "pane", "run", pane, "/status"])
+    run_tool([herdr, "pane", "send-keys", pane, "enter"])
+
+    def panel() -> str:
+        text = herdr_text("pane", "read", pane, "--lines", "60")
+        found = re.search(r"session id:\s*(\S+)", text, re.IGNORECASE)
+        return text if found and resume_token(found.group(1)) == rid else ""
+
+    try:
+        text = wait_for(f"the /status panel for session {rid}", panel)
+    finally:
+        run_tool([herdr, "pane", "send-keys", pane, "esc"])
+    return text.splitlines()
+
+
+def same_path(a: str, b: str) -> bool:
+    """Two paths as /status may show them (~ allowed) name the same text."""
+    return os.path.normpath(os.path.expanduser(a)) == os.path.normpath(
+        os.path.expanduser(b)
+    )
+
+
+def record_state(name: str, pane: str, rid: str) -> Recorded:
+    """Read the session's own cwd from /status and record the folder's state."""
+    shown = panel_value(status_panel(pane, rid), "cwd")
+    if not shown:
+        raise Refused(f"/status shows no cwd for {name}: its state cannot be recorded")
+    cwd = os.path.normpath(os.path.expanduser(shown))
+    facts = folder_facts(cwd)
+    if facts is None:
+        return Recorded(cwd, None, None, None, None, None, None, None, None, {}, ())
+    real = Path(facts["realpath"])
+    _, worktree, kind = repo_info(real)
+    return Recorded(
+        cwd=cwd,
+        realpath=facts["realpath"],
+        dev=facts["dev"],
+        ino=facts["ino"],
+        uid=facts["uid"],
+        mode=facts["mode"],
+        repo_root=facts["repo_root"],
+        worktree=worktree,
+        worktree_kind=kind,
+        fingerprint=config_fingerprint(real),
+        mcp_enabled=mcp_enabled_names(real),
+    )
+
+
+# --- Pi: footer and session file ---------------------------------------------
+
+
+def pi_footer_fields(text: str) -> dict[str, str]:
+    """cwd, name, provider, model, thinking, and the extension fields of the footer."""
+    out: dict[str, str] = {}
+    lines = list(PI_FOOTER_LINE.finditer(text))
+    if lines:
+        out.update(cwd=lines[-1]["cwd"], name=lines[-1]["name"])
+    models = list(PI_FOOTER_MODEL.finditer(text))
+    if models:
+        out.update(
+            provider=models[-1]["provider"],
+            model=models[-1]["model"],
+            thinking=models[-1]["thinking"],
+        )
+    for key, pattern in PI_FOOTER_EXT.items():
+        found = list(pattern.finditer(text))
+        if found:
+            out[key] = found[-1].group(1)
+    return out
+
+
+def pi_approved_servers(real: Path, repo_root: str | None) -> tuple[str, ...]:
+    """Project MCP servers that pi-mcp-adapter had approved for this folder."""
+    base = Path(os.environ.get("COS_PI_DIR") or Path.home() / ".pi/agent")
+    data = load_json_dict(base / "mcp-project-approvals.json")
+    roots = {str(real), repo_root}
+    rows = data.get("approvals")
+    names = {
+        str(r["serverName"])
+        for r in (rows if isinstance(rows, list) else [])
+        if isinstance(r, dict) and r.get("projectRoot") in roots and r.get("serverName")
+    }
+    return tuple(sorted(names))
+
+
+def pi_trust_state(
+    real: Path, launch: str | None, notice_seen: bool
+) -> tuple[str, dict[str, Any]]:
+    """What the record proves about Pi's trust of this folder (rec 9).
+
+    Order: a --no-approve launch or the "not trusted" notice means untrusted;
+    else the nearest trust.json entry for the cwd or an ancestor decides; else
+    an --approve launch means trusted; else unknown.  Pi's "(this session
+    only)" choices save nothing, so a folder that was trusted only that way
+    is unknown here.  Auto-answering "Do not trust" awaits a user ruling: this
+    tool never does, it stops.
+    """
+    try:
+        words = shlex.split(launch or "")
+    except ValueError:
+        words = []
+    base = Path(os.environ.get("COS_PI_DIR") or Path.home() / ".pi/agent")
+    saved = load_json_dict(base / "trust.json")
+    entry = next((str(d) for d in (real, *real.parents) if str(d) in saved), None)
+    detail: dict[str, Any] = {
+        "entry": entry,
+        "value": saved.get(entry) if entry else None,
+        "no_approve": "--no-approve" in words,
+        "approve": "--approve" in words,
+        "notice_seen": notice_seen,
+    }
+    if detail["no_approve"] or notice_seen:
+        return "untrusted", detail
+    if entry is not None:
+        return ("trusted" if saved[entry] is True else "untrusted"), detail
+    return ("trusted" if detail["approve"] else "unknown"), detail
+
+
+def pi_open_dialog(text: str) -> str | None:
+    """The name of a dialog that is open on the Pi screen, if any."""
+    for label, pattern in PI_STOPS:
+        if pattern.search(text):
+            return label
+    screen = find_screen(text)
+    return screen.kind if screen else None
+
+
+def pi_footer_problem(footer: Mapping[str, str], text: str) -> str | None:
+    """Why a footer cannot be recorded, or None: cut, narrow, or a field missing."""
+    need = (*PI_FOOTER_STRICT, "mcp", "rules", "sandbox")
+    missing = [k for k in need if k not in footer]
+    if missing:
+        return f"it shows no {', '.join(missing)}"
+    if any(v.endswith("...") for v in footer.values()):
+        return "a field is cut off"
+    widths = [len(m.group(0)) for m in re.finditer("\u2500+", text)]
+    if widths and max(widths) < PI_MIN_COLUMNS:
+        return f"the pane is under {PI_MIN_COLUMNS} columns wide"
+    return None
+
+
+def record_pi(
+    name: str,
+    pane: str,
+    agent: Mapping[str, Any],
+    session: str,
+    launch: str | None = None,
+) -> Recorded:
+    """Record a Pi session from its session file and the visible footer.
+
+    Pi has no /status.  Nothing is typed while a dialog is open.  The footer
+    must show every field (provider, model, thinking, MCP, rules, sandbox), at
+    full width and uncut, and the cwd and name of the session file.  The
+    resume types the session cwd (`--cwd`), so the fork prompt cannot come.
+    """
+    text = pane_text(pane, "pi")
+    dialog = pi_open_dialog(text)
+    if dialog:
+        raise needs_user(dialog, pane, "a dialog is open: nothing is typed")
+    info = pi_session_info(session)
+    if not info.get("cwd"):
+        raise Refused(f"cannot read the cwd of {name} from its session file")
+    footer = pi_footer_fields(text)
+    problem = pi_footer_problem(footer, text)
+    if problem:
+        raise Refused(f"the footer of {name} cannot be recorded: {problem}")
+    if not same_path(footer["cwd"], info["cwd"]):
+        raise Refused(
+            f"the footer of {name} shows {footer['cwd']}, not the session cwd {info['cwd']}"
+        )
+    cwd = os.path.normpath(info["cwd"])
+    facts = folder_facts(cwd)
+    if facts is None:
+        raise Refused(f"the session cwd of {name} is gone: {cwd}")
+    real = Path(facts["realpath"])
+    trust, detail = pi_trust_state(real, launch, bool(PI_UNTRUSTED_NOTICE.search(text)))
+    return Recorded(
+        cwd=cwd,
+        realpath=facts["realpath"],
+        dev=facts["dev"],
+        ino=facts["ino"],
+        uid=facts["uid"],
+        mode=facts["mode"],
+        repo_root=facts["repo_root"],
+        worktree=None,
+        worktree_kind=None,
+        fingerprint=config_fingerprint(real, PI_CONFIG_FILES, hooks_too=False),
+        mcp_enabled=pi_approved_servers(real, facts["repo_root"]),
+        footer=footer,
+        session_file=session,
+        trust=trust,
+        trust_detail=detail,
+    )
+
+
+def verify_pi_footer(pane: str, rec: Recorded) -> dict[str, list[str]]:
+    """The footer after the resume must show the recorded fields again.
+
+    cwd, name, provider, model, and thinking must be equal, and no project
+    server may be blocked: a difference is an error.  The counts (MCP, think,
+    pi-rules, sandbox) must show, and a changed count is only returned.
+    """
+    bad: list[str] = []
+    changed: dict[str, list[str]] = {}
+
+    def same() -> bool:
+        got = pi_footer_fields(pane_text(pane, "pi"))
+        bad[:] = [k for k in PI_FOOTER_STRICT if got.get(k) != rec.footer.get(k)]
+        if "mcp_blocked" in got and "mcp_blocked" not in rec.footer:
+            bad.append("mcp_blocked")
+        bad.extend(k for k in PI_FOOTER_COUNTS if k not in got)
+        if bad:
+            return False
+        changed.clear()
+        for k in PI_FOOTER_COUNTS:
+            if k in rec.footer and rec.footer[k] != got[k]:
+                changed[k] = [rec.footer[k], got[k]]
+        return True
+
+    try:
+        wait_for(f"the same footer in {pane}", same)
+    except ToolError:
+        raise ToolError(f"the footer does not show the same {', '.join(bad)}") from None
+    return changed
+
+
+# --- screens ------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class Spec:
+    """A screen the restart knows: its name, anchor text, and options in order."""
+
+    kind: str
+    anchor: re.Pattern[str]
+    options: tuple[tuple[str, re.Pattern[str]], ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Screen:
+    """The text of a live selection screen, from its anchor to the bottom."""
+
+    kind: str
+    body: str
+    spec: Spec | None
+
+
+@dataclass(frozen=True, slots=True)
+class Option:
+    """One option line; `line` has the highlight mark removed."""
+
+    key: str
+    line: str
+    marked: bool
+
+
+def opt(pattern: str) -> re.Pattern[str]:
+    """An option label pattern, matched at the start of the label."""
+    return re.compile(pattern)
+
+
+SPECS: Final[tuple[Spec, ...]] = (
+    Spec(
+        "trust prompt",
+        re.compile(r"Accessing workspace:"),
+        (("no", opt(r"No, exit")), ("yes", opt(r"Yes, I trust this folder"))),
+    ),
+    Spec(
+        "worktree exit prompt",
+        re.compile(r"Exiting worktree session"),
+        (("keep", opt(r"Keep worktree")), ("remove", opt(r"Remove worktree"))),
+    ),
+    Spec(
+        "resume prompt",
+        re.compile(r"Resume this conversation\?"),
+        (("resume", opt(r"Resume\b")), ("new", opt(r"Start a new conversation"))),
+    ),
+    Spec(
+        "MCP approval prompt",
+        re.compile(r"New MCP servers? found in \.mcp\.json"),
+        (
+            ("all", opt(r"Use this and all future MCP servers")),
+            ("one", opt(r"Use this MCP server")),
+            ("none", opt(r"Continue without using this MCP server")),
+        ),
+    ),
+    Spec(
+        "pi trust prompt",
+        re.compile(r"Trust project folder\?"),
+        (
+            ("trust", opt(r"Trust$")),
+            ("parent", opt(r"Trust parent folder")),
+            ("session", opt(r"Trust \(this session only\)$")),
+            ("no", opt(r"Do not trust$")),
+            ("no_session", opt(r"Do not trust \(this session only\)$")),
+        ),
+    ),
+    Spec(
+        "pi MCP approval prompt",
+        re.compile(r"Allow project MCP server"),
+        (("deny", opt(r"Don.t allow")), ("allow", opt(r"Allow$"))),
+    ),
+)
+
+
+def last_line(text: str) -> str:
+    """The last non-blank line."""
+    lines = [ln for ln in text.splitlines() if ln.strip()]
+    return lines[-1] if lines else ""
+
+
+def option_text(line: str) -> str:
+    """An option line without indent, highlight mark, and number."""
+    return OPTION_PREFIX.sub("", line).strip()
+
+
+def is_trailer(line: str) -> bool:
+    """A blank, a rule, or a Pi footer line: text that may sit under a selector."""
+    return not line.strip() or bool(
+        RULE_LINE.match(line)
+        or PI_STATS.match(line)
+        or PI_EXT_LINE.search(line)
+        or PI_FOOTER_LINE.match(line)
+    )
+
+
+def without_trailer(text: str) -> str:
+    """The text without its trailing rules and Pi footer lines."""
+    lines = text.splitlines()
+    while lines and is_trailer(lines[-1]):
+        lines.pop()
+    return "\n".join(lines)
+
+
+def menu_end(text: str) -> bool:
+    """The text ends in a footer or an option line (Pi footer lines may follow)."""
+    last = last_line(without_trailer(text))
+    return bool(FOOTER.search(last) or OPTIONISH.match(last))
+
+
+def screen_live(body: str, spec: Spec) -> bool:
+    """Nothing but blanks, hints, rules, footer lines, or options follows the last option."""
+    lines = body.splitlines()
+    hits = [
+        i
+        for i, ln in enumerate(lines)
+        if i
+        and OPTIONISH.match(ln)
+        and any(p.match(option_text(ln)) for _, p in spec.options)
+    ]
+    if not hits:
+        return menu_end(body)
+    return all(
+        is_trailer(ln) or FOOTER.search(ln) or OPTIONISH.match(ln)
+        for ln in lines[hits[-1] + 1 :]
+    )
+
+
+def find_screen(text: str) -> Screen | None:
+    """The live selection screen at the bottom of the pane text, if any.
+
+    A known screen is the last one whose anchor text appears and that still
+    ends the text.  Any other menu (a hint line, or a numbered option under
+    the highlight) is an unknown screen.  Old text above is ignored.
+    """
+    best: tuple[Spec, int] | None = None
+    for spec in SPECS:
+        starts = [m.start() for m in spec.anchor.finditer(text)]
+        if starts and (best is None or starts[-1] > best[1]):
+            best = (spec, starts[-1])
+    if best and screen_live(text[best[1] :], best[0]):
+        return Screen(best[0].kind, text[best[1] :], best[0])
+    trimmed = without_trailer(text)
+    tail = "\n".join(trimmed.splitlines()[-12:])
+    numbered = re.search(rf"^\s*[{MARKS}]\s*\d+\.\s", tail, re.MULTILINE)
+    if FOOTER.search(last_line(trimmed)) or (numbered and menu_end(text)):
+        return Screen("unknown screen", tail, None)
+    return None
+
+
+def parse_options(body: str, spec: Spec) -> list[Option] | None:
+    """Each option of `spec` exactly once, in order, or None when it does not parse."""
+    lines = body.splitlines()
+    found: list[Option] = []
+    last = 0
+    for key, pattern in spec.options:
+        hits = [
+            i
+            for i, ln in enumerate(lines)
+            if i and OPTIONISH.match(ln) and pattern.match(option_text(ln))
+        ]
+        if len(hits) != 1 or hits[0] <= last:
+            return None
+        last = hits[0]
+        line = lines[last]
+        shown = re.sub(rf"^\s*(?:[{MARKS}]\s*)?", "", line).rstrip()
+        found.append(Option(key, shown, line.lstrip()[:1] in MARKS))
+    return found
+
+
+def pane_text(pane: str, harness: str = "claude") -> str:
+    """The pane text: the last 60 lines, or for Pi only the visible screen (P11)."""
+    if harness == "pi":
+        return herdr_text("pane", "read", pane, "--source", "visible")
+    return herdr_text("pane", "read", pane, "--lines", "60")
+
+
+def press_option(
+    pane: str,
+    screen: Screen,
+    options: Sequence[Option],
+    key: str,
+    harness: str = "claude",
+) -> tuple[Option, Screen]:
+    """Move the highlight to option `key`, re-read until it is there, press enter."""
+    spec = screen.spec
+    assert spec is not None
+    order = [o.key for o in options]
+    cur = next((i for i, o in enumerate(options) if o.marked), None)
+    if cur is None:
+        raise needs_user(screen.kind, pane, "no option is highlighted")
+    want = order.index(key)
+    herdr = os.environ.get("COS_HERDR", "herdr")
+    for _ in range(abs(want - cur)):
+        run_tool([herdr, "pane", "send-keys", pane, "down" if want > cur else "up"])
+
+    def on_wanted() -> tuple[Option, Screen] | None:
+        seen = find_screen(pane_text(pane, harness))
+        same = seen is not None and seen.kind == screen.kind
+        opts = parse_options(seen.body, spec) if seen is not None and same else None
+        if seen and opts and sum(o.marked for o in opts) == 1 and opts[want].marked:
+            return opts[want], seen
+        return None
+
+    chosen = wait_for(f"the highlight on {key} in the {screen.kind}", on_wanted)
+    run_tool([herdr, "pane", "send-keys", pane, "enter"])
+    return chosen
+
+
+def trust_evidence(pane: str, screen: Screen, rec: Recorded | None) -> dict[str, Any]:
+    """The named folder must be the recorded one in every recorded respect."""
+    pattern = PI_TRUST_PATH if screen.kind == "pi trust prompt" else TRUST_PATH
+    found = pattern.search(screen.body)
+    if found is None:
+        raise needs_user(screen.kind, pane, "no folder path on the screen")
+    named = found.group(1).strip()
+    now_facts = folder_facts(os.path.expanduser(named))
+    if rec is None or rec.realpath is None or now_facts is None:
+        raise needs_user(screen.kind, pane, "no recorded folder to compare with")
+    recorded = {
+        "realpath": rec.realpath,
+        "dev": rec.dev,
+        "ino": rec.ino,
+        "uid": rec.uid,
+        "mode": rec.mode,
+        "repo_root": rec.repo_root,
+    }
+    diff = sorted(k for k, v in recorded.items() if now_facts.get(k) != v)
+    if diff:
+        why = f"{named} differs from the recorded folder in {', '.join(diff)}"
+        raise needs_user(screen.kind, pane, why)
+    return {"named_path": named, **now_facts}
+
+
+def worktree_evidence(
+    pane: str, screen: Screen, rec: Recorded | None, options: Sequence[Option]
+) -> dict[str, Any]:
+    """Keep only a worktree that the record shows, at the recorded path."""
+    if rec is None or rec.worktree is None:
+        raise needs_user(screen.kind, pane, "the record shows no worktree")
+    keep = next(o for o in options if o.key == "keep")
+    found = STAYS_AT.search(keep.line)
+    stays = found.group(1) if found else None
+    if stays is not None:
+        facts = folder_facts(os.path.expanduser(stays))
+        if facts is None or facts["realpath"] != rec.realpath:
+            raise needs_user(screen.kind, pane, f"{stays} is not the recorded worktree")
+    return {
+        "recorded_worktree": rec.worktree,
+        "stays_at": stays,
+        "realpath": rec.realpath,
+    }
+
+
+def mcp_evidence(
+    pane: str, screen: Screen, rec: Recorded | None, names: Sequence[str]
+) -> dict[str, Any]:
+    """Approve servers only when each was enabled before the stop."""
+    if not names or rec is None:
+        raise needs_user(screen.kind, pane, "not a single named server")
+    new = sorted(set(names) - set(rec.mcp_enabled))
+    if new:
+        why = f"server not enabled before the stop: {', '.join(new)}"
+        raise needs_user(screen.kind, pane, why)
+    return {"servers": list(names), "enabled_before": list(rec.mcp_enabled)}
+
+
+def pi_trust_evidence(
+    pane: str, screen: Screen, rec: Recorded | None
+) -> dict[str, Any]:
+    """The same folder as recorded, and the record proves it was trusted.
+
+    A recorded state of untrusted or unknown stops: this tool never answers
+    "Do not trust" itself (that awaits a user ruling).
+    """
+    evidence = trust_evidence(pane, screen, rec)
+    if rec is None or rec.trust != "trusted":
+        state = rec.trust if rec else "unknown"
+        raise needs_user(screen.kind, pane, f"the recorded trust state is {state}")
+    return {**evidence, "trust": dict(rec.trust_detail)}
+
+
+def pi_mcp_evidence(
+    pane: str, screen: Screen, rec: Recorded | None, names: Sequence[str]
+) -> dict[str, Any]:
+    """Allow only an approved name whose project definition is unchanged.
+
+    Pi asks again only when the server definition changed, so a prompt for an
+    approved name means a change unless .pi/mcp.json and .mcp.json still hash
+    as recorded (cases/E5.md).
+    """
+    evidence = mcp_evidence(pane, screen, rec, names)
+    assert rec is not None and rec.realpath is not None
+    keys = (".pi/mcp.json", ".mcp.json")
+    now_fp = config_fingerprint(Path(rec.realpath), PI_CONFIG_FILES, hooks_too=False)
+    was = {k: rec.fingerprint.get(k) for k in keys}
+    cur = {k: now_fp.get(k) for k in keys}
+    if was != cur:
+        changed = ", ".join(k for k in keys if was[k] != cur[k])
+        raise needs_user(screen.kind, pane, f"the definition changed: {changed}")
+    return {**evidence, "fingerprint": {k: v for k, v in cur.items() if v}}
+
+
+def claude_mcp_names(screen: Screen) -> list[str]:
+    """The one server named by Claude Code's .mcp.json dialog; none for several."""
+    found = MCP_NAMES.search(screen.body)
+    if not found or found.group(1) != "server":
+        return []
+    return [n.strip() for n in found.group(2).split(",") if n.strip()]
+
+
+def check_screen(
+    pane: str,
+    screen: Screen,
+    rec: Recorded | None,
+    rid: str,
+    options: Sequence[Option],
+) -> tuple[str, dict[str, Any]]:
+    """The option key to select and the evidence that proves it, or NeedsUser."""
+    pi_name = PI_MCP_NAME.search(screen.body)
+    match screen.kind:
+        case "trust prompt":
+            return "yes", trust_evidence(pane, screen, rec)
+        case "pi trust prompt":
+            return "session", pi_trust_evidence(pane, screen, rec)
+        case "worktree exit prompt":
+            return "keep", worktree_evidence(pane, screen, rec, options)
+        case "resume prompt":
+            return "resume", {"recorded_session_id": rid, "rule": "a restart resumes"}
+        case "MCP approval prompt":
+            return "one", mcp_evidence(pane, screen, rec, claude_mcp_names(screen))
+        case "pi MCP approval prompt":
+            names = [pi_name.group(1)] if pi_name else []
+            return "allow", pi_mcp_evidence(pane, screen, rec, names)
+        case _:
+            raise needs_user(screen.kind, pane)
+
+
+def answer_screen(
+    name: str,
+    pane: str,
+    screen: Screen,
+    rec: Recorded | None,
+    rid: str,
+    harness: str = "claude",
+) -> None:
+    """Answer a known screen from recorded state, log it, and wait until it closes.
+
+    Raises NeedsUser (and sends no key) for an unknown screen, a screen whose
+    text does not parse, and a screen that recorded state does not prove.
+    """
+    if screen.spec is None:
+        raise needs_user(screen.kind, pane)
+    options = parse_options(screen.body, screen.spec)
+    if options is None:
+        raise needs_user(screen.kind, pane, "its options do not parse")
+    key, evidence = check_screen(pane, screen, rec, rid, options)
+    chosen, shown = press_option(pane, screen, options, key, harness)
+    log(
+        "restart-screen",
+        name,
+        f"answered {screen.kind}: {chosen.line}",
+        extra={"screen": screen.kind, "option": chosen.line, "evidence": evidence},
+    )
+
+    def closed() -> bool:
+        seen = find_screen(pane_text(pane, harness))
+        return seen is None or seen.body != shown.body
+
+    wait_for(f"the {screen.kind} to close", closed)
+
+
+def fresh_match(
+    patterns: Sequence[re.Pattern[str]], text: str, before: str
+) -> tuple[int, str] | None:
+    """The first pattern with a match that is not already in `before`.
+
+    Return its index and the matched text.  A message that was already on the
+    pane before the launch (an older restart) counts only when it appears again.
+    """
+    for i, pattern in enumerate(patterns):
+        found = pattern.search(text)
+        if found and text.count(found.group(0)) > before.count(found.group(0)):
+            return i, found.group(0)
+    return None
+
+
+def check_pane_failures(
+    pane: str, text: str, before: str = "", harness: str = "claude"
+) -> None:
+    """Stop on a screen no key answers, and fail on a lost worktree or resume error."""
+    if fresh_match([WORKTREE_TRUST_ERROR], text, before):
+        raise needs_user("worktree trust error", pane)
+    if harness == "pi":
+        hit = fresh_match([p for _, p in PI_STOPS], text, before)
+        if hit:
+            raise needs_user(PI_STOPS[hit[0]][0], pane)
+        failure = fresh_match(PI_FAILURES, text, before)
+    else:
+        failure = fresh_match(RESUME_FAILURES, text, before)
+    if failure:
+        raise ToolError(f"the resume failed: {failure[1]}")
+
+
+def handle_screen(
+    name: str,
+    pane: str,
+    rec: Recorded | None,
+    rid: str,
+    only: str | None = None,
+    harness: str = "claude",
+) -> bool:
+    """Answer the screen on the pane, if one is live; True when one was handled."""
+    screen = find_screen(pane_text(pane, harness))
+    if screen is None:
+        return False
+    if only is not None and screen.kind != only:
+        raise needs_user(screen.kind, pane)
+    answer_screen(name, pane, screen, rec, rid, harness)
+    return True
+
+
+def fresh_shell(pane: str, harness: str = "claude") -> Callable[[], bool]:
+    """A probe that is true once the pane shows a new shell prompt (W10).
+
+    No selection screen may end the text.  A prompt line ends it, or the
+    text has not changed since the last probe.
+    """
+    seen: list[str] = []
+
+    def ready() -> bool:
+        text = pane_text(pane, harness)
+        if find_screen(text) is not None:
+            return False
+        if PROMPT_LINE.search(last_line(text)):
+            return True
+        stable = bool(seen) and seen[-1] == text
+        seen.append(text)
+        return stable
+
+    return ready
+
+
+def end_agent(
+    name: str, pane: str, harness: str, rec: Recorded | None, rid: str
+) -> None:
+    """Type the exit command, keep a worktree on its exit screen, wait for the shell."""
+    herdr = os.environ.get("COS_HERDR", "herdr")
+    run_tool([herdr, "pane", "run", pane, EXIT_COMMANDS[harness]])
+
+    def gone() -> Any:
+        if live_agent(pane) is None:
+            return True
+        if harness == "claude" and handle_screen(
+            name, pane, rec, rid, only="worktree exit prompt"
+        ):
+            return PROGRESS
+        return False
+
+    wait_for(f"the agent in {pane} to exit", gone)
+    wait_for(f"a fresh shell prompt in {pane}", fresh_shell(pane, harness))
+
+
+def kept_flags(launch: str | None, cls: str) -> list[str]:
+    """Flags of the recorded launch line that a resume does not restore.
+
+    An agent-launch line carries them after its `--`; a claude line carries
+    them anywhere.  A flag that agent-launch builds again for the class is
+    left out.
+    """
+    if not launch:
+        return []
+    try:
+        words = shlex.split(launch)
+    except ValueError:
+        return []
+    for i, word in enumerate(words):
+        if os.path.basename(word) == "agent-launch":
+            rest = words[i:]
+            words = rest[rest.index("--") + 1 :] if "--" in rest else []
+            break
+    skip = LAUNCH_BUILDS.get(cls, frozenset())
+    out: list[str] = []
+    taking = False
+    for word in words:
+        if word.startswith("-"):
+            taking = word.split("=", 1)[0] in NOT_RESTORED - skip
+        if taking:
+            out.append(word)
+    return out
+
+
+def pi_default_session_dir(cwd: str) -> Path:
+    """Pi's own session directory for a cwd: sessions/--<path with - for />--."""
+    base = Path(os.environ.get("COS_PI_DIR") or Path.home() / ".pi/agent")
+    flat = cwd.strip("/").replace("/", "-").replace("\\", "-").replace(":", "-")
+    return base / "sessions" / f"--{flat}--"
+
+
+def passthrough(row: Mapping[str, Any], rec: Recorded | None) -> list[str]:
+    """`-- FLAGS` for agent-launch: the worktree, a custom Pi session dir, and
+    the flags not restored."""
+    flags = kept_flags(row.get("launch"), str(row["cls"]))
+    if rec is not None and rec.session_file and rec.realpath:
+        sess_dir = Path(rec.session_file).parent
+        if sess_dir.resolve() != pi_default_session_dir(rec.realpath).resolve():
+            flags = ["--session-dir", str(sess_dir), *flags]
+    if rec is not None and rec.worktree:
+        flags = ["--worktree", rec.worktree, *flags]
+    return ["--", *flags] if flags else []
+
+
+def log_fingerprint(name: str, rec: Recorded | None, harness: str = "claude") -> None:
+    """Log the config files that changed between the stop and the resume."""
+    if rec is None or rec.realpath is None:
+        return
+    root = Path(rec.realpath)
+    if harness == "pi":
+        now_fp = config_fingerprint(root, PI_CONFIG_FILES, hooks_too=False)
+    else:
+        now_fp = config_fingerprint(root)
+    changed = sorted(
+        k
+        for k in rec.fingerprint.keys() | now_fp.keys()
+        if rec.fingerprint.get(k) != now_fp.get(k)
+    )
+    log(
+        "restart-fingerprint",
+        name,
+        "changed: " + ", ".join(changed) if changed else "unchanged",
+        extra={"changed": changed},
+    )
 
 
 def apply_fallbacks(
@@ -588,14 +1834,27 @@ def apply_fallbacks(
 
 
 def resume_command(
-    row: Mapping[str, Any], harness: str, rid: str, pane: str
+    row: Mapping[str, Any],
+    harness: str,
+    rid: str,
+    pane: str,
+    cwd: str | None = None,
 ) -> list[str]:
-    """agent-launch arguments that resume the session of `row` in `pane`."""
+    """agent-launch arguments that resume the session of `row` in `pane`.
+
+    A Pi resume names the model as provider/id (a bare id matches fuzzily and
+    silently) and types the session cwd (`--cwd`), so `pi --session` cannot
+    meet the fork prompt.
+    """
     name, cls = row["session"], row["cls"]
     if cls not in LAUNCH_CLASSES:
         raise Refused(f"{name} is class {cls}: restart has no launch line for it")
     if not row.get("model"):
         raise Refused(f"{name}: the record has no model; add it to the row")
+    if harness == "pi" and "/" not in str(row["model"]):
+        raise Refused(
+            f"{name}: a Pi restart needs the model as provider/id, not {row['model']}"
+        )
     if not row.get("effort") and cls != "standalone":
         raise Refused(f"{name}: the record has no effort; add it to the row")
     out = [cls, launch_domain(name, cls), "--harness", harness]
@@ -604,6 +1863,8 @@ def resume_command(
         out += ["--effort", str(row["effort"])]
     if cls in ("coordinator", "consultant"):
         out += ["--name", name]
+    if harness == "pi" and cwd:
+        out += ["--cwd", cwd]
     return [*out, "--resume", rid, "--in-pane", pane]
 
 
@@ -618,63 +1879,130 @@ def check_printed_id(pane: str, rid: str) -> None:
         )
 
 
-def verify_resume(
-    row: Mapping[str, Any], harness: str, old_value: str, from_registry: bool = False
+def status_mismatch(lines: Sequence[str], cwd: object, model: str) -> list[str]:
+    """The /status labels (cwd, model) that differ from the wanted values."""
+    missing: list[str] = []
+    shown = panel_value(lines, "cwd")
+    if cwd and not (shown and same_path(shown, str(cwd))):
+        missing.append("cwd")
+    wanted = model.lower()
+    if not any(
+        ln.lower().lstrip(BOX).startswith("model:") and wanted in ln.lower()
+        for ln in lines
+    ):
+        missing.append("model")
+    return missing
+
+
+def verify_state(
+    row: Mapping[str, Any],
+    harness: str,
+    rec: Recorded | None,
+    agent: Mapping[str, Any],
+    rid: str,
 ) -> list[str]:
-    """Check idle, the same session id, and /status; return the notes.
-
-    Stop at once with NeedsUser when the pane shows a folder-trust prompt.
-    The tool never answers it.
-    """
+    """Check the running session against the record; return the notes."""
     pane = row["pane_id"]
+    if harness == "pi" and rec is not None:
+        changed = verify_pi_footer(pane, rec)
+        if changed:
+            log(
+                "restart-footer-warning",
+                row["session"],
+                "changed: " + ", ".join(sorted(changed)),
+                extra={"changed": changed},
+            )
+        return ["footer cwd, name, provider, model, and thinking match"]
+    if harness != "claude":
+        return ["no /status check for this harness"]
+    want_cwd = rec.cwd if rec is not None else agent.get("cwd")
+    missing = status_mismatch(status_panel(pane, rid), want_cwd, str(row["model"]))
+    if missing:
+        raise ToolError(f"/status does not show the same {', '.join(missing)}")
+    return ["/status name, cwd, and model match"]
 
-    def idle() -> dict[str, Any] | None:
+
+MAX_SCREENS: Final[int] = 8
+
+
+def verify_resume(
+    row: Mapping[str, Any],
+    harness: str,
+    old_value: str,
+    from_registry: bool = False,
+    rec: Recorded | None = None,
+    before: str = "",
+) -> list[str]:
+    """Answer startup screens from `rec`, check idle, the id, and the state.
+
+    Each known screen is answered only when the record proves the answer
+    (see answer_screen).  An unknown screen, or one the record does not
+    prove, stops at once with NeedsUser and sends no key.  A worktree
+    notice or a resume error fails the restart.  Claude Code: /status must
+    show the recorded cwd, not herdr's.  Pi: the footer must show the
+    recorded fields again.
+    """
+    pane, name = row["pane_id"], row["session"]
+    rid = resume_token(old_value)
+    answered: list[str] = []
+
+    def idle() -> Any:
+        text = pane_text(pane, harness)
+        check_pane_failures(pane, text, before, harness)
+        if handle_screen(name, pane, rec, rid, harness=harness):
+            answered.append(name)
+            if len(answered) > MAX_SCREENS:
+                raise needs_user("too many screens", pane)
+            return PROGRESS
         agent = live_agent(pane)
         if agent and agent.get("agent_status") in IDLE_STATES:
             return agent
-        text = herdr_text("pane", "read", pane, "--lines", "60")
         if TRUST_PROMPT.search(text):
-            raise NeedsUser(f"needs the user: trust prompt in {pane}")
+            raise needs_user("trust prompt", pane)
         return None
 
     agent = wait_for(f"an idle agent in {pane}", idle)
     new_value = session_value(agent)
     if new_value is None and from_registry:
-        new_value = registry_session_id(row["session"], pane)
+        new_value = registry_session_id(name, pane)
     if new_value != old_value:
         raise ToolError(f"session id changed: {old_value} -> {new_value}")
-    notes = ["idle", "same session id"]
-    if harness != "claude":
-        return [*notes, "no /status check for this harness"]
-    run_tool([os.environ.get("COS_HERDR", "herdr"), "pane", "run", pane, "/status"])
-    run_tool([os.environ.get("COS_HERDR", "herdr"), "pane", "send-keys", pane, "enter"])
-    rid = resume_token(old_value)
-    pane_cmd = [os.environ.get("COS_HERDR", "herdr"), "pane"]
+    return ["idle", "same session id", *verify_state(row, harness, rec, agent, rid)]
 
-    def panel() -> str:
-        text = herdr_text("pane", "read", pane, "--lines", "60")
-        found = re.search(r"session id:\s*(\S+)", text, re.IGNORECASE)
-        return text if found and resume_token(found.group(1)) == rid else ""
 
-    try:
-        text = wait_for(f"the /status panel for session {rid}", panel)
-    finally:
-        run_tool([*pane_cmd, "send-keys", pane, "esc"])
-    lines = text.splitlines()
-    wanted = {"cwd": agent.get("cwd"), "model": str(row["model"])}
-    missing = [
-        label
-        for label, value in wanted.items()
-        if value
-        and not any(
-            ln.lower().lstrip(" |│").startswith(f"{label}:")
-            and str(value).lower() in ln.lower()
-            for ln in lines
-        )
-    ]
-    if missing:
-        raise ToolError(f"/status does not show the same {', '.join(missing)}")
-    return [*notes, "/status name, cwd, and model match"]
+def record_session(
+    name: str,
+    pane: str,
+    harness: str,
+    agent: Mapping[str, Any],
+    old_value: str,
+    launch: str | None = None,
+) -> Recorded | None:
+    """Record the session's own state before the stop (Claude Code and Pi)."""
+    if harness == "claude":
+        return record_state(name, pane, resume_token(old_value))
+    if old_value.endswith(".jsonl"):
+        return record_pi(name, pane, agent, old_value, launch)
+    raise Refused(
+        f"herdr gives no session file for {name}: its state cannot be recorded"
+    )
+
+
+def running_row(
+    row: Mapping[str, Any], rec: Recorded | None
+) -> tuple[dict[str, Any], dict[str, str]]:
+    """A Pi restart takes model and thinking from the running footer.
+
+    The session file lags a model given on the command line (cases/C9.md), and
+    the manifest may be older still.  Return the row to use and a note.
+    """
+    out = dict(row)
+    footer = rec.footer if rec else {}
+    if not all(k in footer for k in ("provider", "model", "thinking")):
+        return out, {}
+    out["model"] = f"{footer['provider']}/{footer['model']}"
+    out["effort"] = footer["thinking"]
+    return out, {"model_from": "footer", "effort_from": "footer"}
 
 
 def restart_in_place(
@@ -684,7 +2012,11 @@ def restart_in_place(
     noticed: bool,
     used: Mapping[str, str],
 ) -> int:
-    """End the agent, resume it into the same pane, and verify."""
+    """Record the session, end the agent, resume it into the same pane, verify.
+
+    The resume always goes through agent-launch: the line Pi prints
+    (`pi --session ID`) drops the appended system prompt.
+    """
     pane = row["pane_id"]
     agent = live_agent(pane)
     if agent is None:
@@ -702,8 +2034,23 @@ def restart_in_place(
     if harness not in EXIT_COMMANDS:
         raise Refused(f"{name}: unknown harness {harness}")
     rid = resume_token(old_value)
-    launch = resume_command(row, harness, rid, pane)
-    herdr = os.environ.get("COS_HERDR", "herdr")
+    rec: Recorded | None = None
+    if harness == "pi":
+        rec = record_session(name, pane, harness, agent, old_value, row.get("launch"))
+        row, note = running_row(row, rec)
+        source.update(note)
+        used = {**used, **note}
+    launch = resume_command(row, harness, rid, pane, rec.cwd if rec else None)
+    if harness == "claude":
+        rec = record_session(name, pane, harness, agent, old_value)
+    launch += passthrough(row, rec)
+    if rec is not None:
+        log(
+            "restart-record",
+            name,
+            f"session cwd {rec.cwd}",
+            extra={"state": asdict(rec)},
+        )
     log(
         "restart-exit",
         name,
@@ -712,17 +2059,23 @@ def restart_in_place(
         cron_checked=bool(args.cron_checked),
         extra=source,
     )
-    run_tool([herdr, "pane", "run", pane, EXIT_COMMANDS[harness]])
-    wait_for(f"the agent in {pane} to exit", lambda: live_agent(pane) is None)
+    end_agent(name, pane, harness, rec, rid)
     check_printed_id(pane, rid)
+    before = pane_text(pane, harness)
     env = {**os.environ, "HERDR_ENV": "1", "HERDR_WORKSPACE_ID": row["workspace_id"]}
     code = run_tool([agent_launch(), *launch], env=env)
     log("restart-launch", name, " ".join(launch), exit_code=code, extra=used)
     if code:
         return code
     notes = verify_resume(
-        row, harness, old_value, source.get("session_id_from") == "claude-sessions"
+        row,
+        harness,
+        old_value,
+        source.get("session_id_from") == "claude-sessions",
+        rec,
+        before,
     )
+    log_fingerprint(name, rec, harness)
     log("verify", name, "; ".join(notes))
     return 0
 

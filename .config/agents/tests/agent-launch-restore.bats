@@ -667,8 +667,34 @@ _not_has() { ! grep -qE -- "$1" "${STUB_LOG}"; }
 	[ "$status" -eq 2 ]
 }
 
+@test "in-pane resume: flags after -- reach the harness after --resume (item C3S)" {
+	run "${AL}" coordinator alpha-new --in-pane wA:t9-p --model sonnet --effort medium --resume id-x -- --worktree wt --add-dir /d1
+	[ "$status" -eq 0 ]
+	_line="$(grep '^herdr pane run wA:t9-p ' "${STUB_LOG}")"
+	[[ "${_line}" == *'--model sonnet'*'--effort medium'*'--resume id-x --worktree wt --add-dir /d1' ]]
+}
+
+@test "--cwd types env -C DIR in front of the harness command (item C3S)" {
+	run "${AL}" standalone pi-solo --harness pi --in-pane wA:t9-p --model openrouter/m1 --effort high --resume id-p --cwd /x/proj
+	[ "$status" -eq 0 ]
+	_line="$(grep '^herdr pane run wA:t9-p ' "${STUB_LOG}")"
+	[[ "${_line}" == 'herdr pane run wA:t9-p env -C /x/proj '*'--session id-p' ]]
+}
+
+@test "--cwd must be an absolute path" {
+	run "${AL}" standalone pi-solo --harness pi --in-pane wA:t9-p --model openrouter/m1 --resume id-p --cwd proj
+	[ "$status" -eq 2 ]
+}
+
+@test "a Pi resume with a bare --model exits 2 (item C3S)" {
+	run "${AL}" standalone pi-solo --harness pi --in-pane wA:t9-p --model m1 --resume id-p
+	[ "$status" -eq 2 ]
+	[[ "${output}" == *'provider/id'* ]]
+	! grep -q '^herdr pane run' "${STUB_LOG}"
+}
+
 @test "standalone: a Pi resume uses --session" {
-	run "${AL}" standalone pi-solo --harness pi --in-pane wA:t9-p --model m1 --effort high --resume 01a22608
+	run "${AL}" standalone pi-solo --harness pi --in-pane wA:t9-p --model openrouter/m1 --effort high --resume 01a22608
 	[ "$status" -eq 0 ]
 	grep -q '^herdr pane run wA:t9-p .*--name pi-solo --session 01a22608' "${STUB_LOG}"
 }

@@ -145,6 +145,7 @@ _resume=''
 _specialty=''
 _dry=0
 _in_pane=
+_cwd=''
 _name=''
 _pass=()
 _argv=()
@@ -201,6 +202,9 @@ _usage() {
 		  --resume ID            Resume a session (Pi: --session ID).
 		  --in-pane PANE         Type the command into the open pane PANE (a restored tab's
 		                         shell) instead of opening a tab.  No relabel, no exec.
+		  --cwd DIR              Type `env -C DIR CMD` so the harness starts in DIR.  A Pi
+		                         `--session ID` from another directory would offer to
+		                         fork the session; this avoids it.  DIR must be absolute.
 		  --name NAME            With --in-pane only: the session name to resume, when it
 		                         is not the one the class and domain give (a numbered
 		                         consultant).
@@ -346,6 +350,7 @@ _parse_args() {
 			--resume) _take _resume "$@" && shift ;;
 			--specialty) _take _specialty "$@" && shift ;;
 			--in-pane) _take _in_pane "$@" && shift ;;
+			--cwd) _take _cwd "$@" && shift ;;
 			--name) _take _name "$@" && shift ;;
 			--dry-run) _dry=1 ;;
 			--)
@@ -388,6 +393,12 @@ _validate_options() {
 		|| _usage_fail "bad --resume: ${_resume}"
 	[ -z "${_in_pane}" ] || [[ "${_in_pane}" =~ ^[A-Za-z0-9][A-Za-z0-9:._%-]*$ ]] \
 		|| _usage_fail "bad --in-pane: ${_in_pane}"
+	[ -z "${_cwd}" ] || [[ "${_cwd}" =~ ^/[^[:cntrl:]]*$ ]] \
+		|| _usage_fail "bad --cwd (use an absolute path): ${_cwd}"
+	if [ "${_harness}" = pi ] && [ -n "${_resume}" ] && [ -n "${_model}" ]; then
+		[[ "${_model}" == */* ]] \
+			|| _usage_fail "a Pi resume needs --model as provider/id, not: ${_model}"
+	fi
 	[ -z "${_name}" ] || [[ "${_name}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] \
 		|| _usage_fail "bad --name: ${_name}"
 	[ -z "${_name}" ] || [ -n "${_in_pane}" ] || _usage_fail '--name needs --in-pane'
@@ -734,6 +745,7 @@ _render() {
 	_typed=''
 	if [ "${_harness}" = pi ]; then _build_pi; else _build_claude; fi
 	_cmd+=("${_pass[@]+"${_pass[@]}"}")
+	[ -z "${_cwd}" ] || _cmd=(env -C "${_cwd}" "${_cmd[@]}")
 	for _w in "${_cmd[@]}"; do
 		_typed+="$(_quote "${_w}") "
 	done
@@ -973,6 +985,7 @@ _completions_zsh() {
 				'--creator=[creator of a consultant, class\:band\:effort]:creator:' \
 				'--specialty=[specialty of a consultant]:specialty:' \
 				'--in-pane=[open pane to type the command into]:pane id:' \
+				'--cwd=[type env -C DIR so the harness starts in DIR]:directory:_files -/' \
 				'--first-prompt=[first prompt file]:file:_files' \
 				'--resume=[session id to resume]:session id:' \
 				'--dry-run[print the level and command, start nothing]' \
