@@ -579,15 +579,30 @@ def verify_resume(row: Mapping[str, Any], harness: str, old_value: str) -> list[
         return [*notes, "no /status check for this harness"]
     run_tool([os.environ.get("COS_HERDR", "herdr"), "pane", "run", pane, "/status"])
     run_tool([os.environ.get("COS_HERDR", "herdr"), "pane", "send-keys", pane, "enter"])
-    name = row["session"]
+    rid = resume_token(old_value)
+    pane_cmd = [os.environ.get("COS_HERDR", "herdr"), "pane"]
 
-    def shown() -> str:
+    def panel() -> str:
         text = herdr_text("pane", "read", pane, "--lines", "60")
-        return text if name in text else ""
+        found = re.search(r"session id:\s*(\S+)", text, re.IGNORECASE)
+        return text if found and resume_token(found.group(1)) == rid else ""
 
-    text = wait_for(f"/status output naming {name}", shown)
-    wanted = {"cwd": agent.get("cwd"), "model": str(row["model"]).lower()}
-    missing = [k for k, v in wanted.items() if v and str(v).lower() not in text.lower()]
+    try:
+        text = wait_for(f"the /status panel for session {rid}", panel)
+    finally:
+        run_tool([*pane_cmd, "send-keys", pane, "esc"])
+    lines = text.splitlines()
+    wanted = {"cwd": agent.get("cwd"), "model": str(row["model"])}
+    missing = [
+        label
+        for label, value in wanted.items()
+        if value
+        and not any(
+            ln.lower().lstrip(" |│").startswith(f"{label}:")
+            and str(value).lower() in ln.lower()
+            for ln in lines
+        )
+    ]
     if missing:
         raise ToolError(f"/status does not show the same {', '.join(missing)}")
     return [*notes, "/status name, cwd, and model match"]

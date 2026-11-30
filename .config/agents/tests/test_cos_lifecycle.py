@@ -435,10 +435,8 @@ if args[:1] == ["__relaunch"]:
     data = load("agents.json")
     data["result"]["agents"].append(entry)
     save("agents.json", data)
-    model = open(os.path.join(d, "model.txt")).read().strip()
     with open(pane_file(pane), "w") as fh:
-        fh.write("name: %s\\ncwd: %s\\nmodel: %s\\n" % (
-            entry["terminal_title_stripped"], entry["cwd"], model))
+        fh.write("| > %s |\\n" % entry["terminal_title_stripped"])
     sys.exit(0)
 
 key = " ".join(args[:2])
@@ -468,7 +466,25 @@ elif key == "pane run" and args[3] in ("/exit", "/quit"):
         with open(pane_file(pane), "w") as fh:
             fh.write("Resume this session with:\\nx %s %s\\n" % (flag, printed))
     print("{}")
+elif key == "pane run" and args[3] == "/status":
+    pane = args[2]
+    a = [x for x in load("agents.json")["result"]["agents"] if x["pane_id"] == pane][0]
+    cwd = "/wrong" if exists("bad-cwd") else a["cwd"]
+    model = open(os.path.join(d, "model.txt")).read().strip()
+    panel = "Session ID: %s\\ncwd: %s\\nModel: %s\\n" % (
+        a["agent_session"]["value"], cwd, model)
+    with open(os.path.join(d, "panel.txt"), "w") as fh:
+        fh.write(panel)
+    open(os.path.join(d, "panel-reads"), "w").write("0")
+    print("{}")
 elif key == "pane read":
+    if exists("panel.txt"):
+        n = int(open(os.path.join(d, "panel-reads")).read()) + 1
+        open(os.path.join(d, "panel-reads"), "w").write(str(n))
+        if n >= (3 if exists("slow-panel") else 1):
+            with open(pane_file(args[2]), "a") as fh:
+                fh.write(open(os.path.join(d, "panel.txt")).read())
+            os.remove(os.path.join(d, "panel.txt"))
     p = pane_file(args[2])
     sys.stdout.write(open(p).read() if os.path.exists(p) else "")
 else:
@@ -554,6 +570,7 @@ def test_restart_executive_resumes_in_its_own_pane(renv: dict[str, str]) -> None
     assert "tab close" not in log
     assert "pane run w1:p1 /status" in log
     assert "pane send-keys w1:p1 enter" in log
+    assert log.rindex("send-keys w1:p1 esc") > log.index("send-keys w1:p1 enter")
     acts = [r["action"] for r in records(renv)]
     assert acts[-1] == "restart"
     assert records(renv)[-1]["exit_code"] == 0
@@ -747,3 +764,27 @@ def test_restart_standalone_with_model_flag_and_no_effort(
         "standalone reformer-x --harness claude --model claude-opus-5-5 --resume" in log
     )
     assert "--effort" not in log.split("standalone")[1]
+
+
+def test_restart_waits_for_the_status_panel(renv: dict[str, str]) -> None:
+    Path(renv["STUB_DIR"], "model.txt").write_text("claude-sonnet-5-5")
+    Path(renv["STUB_DIR"], "slow-panel").write_text("")
+    run(renv, "manifest")
+    set_row(renv, "model-co", model="sonnet", effort="medium")
+    res = restart(renv, "model-co")
+    assert res.returncode == 0, res.stderr
+    assert int(Path(renv["STUB_DIR"], "panel-reads").read_text()) >= 3
+    assert "send-keys w1:p2 esc" in stub_log(renv)
+
+
+def test_restart_fails_verify_when_the_panel_shows_another_cwd(
+    renv: dict[str, str],
+) -> None:
+    Path(renv["STUB_DIR"], "model.txt").write_text("claude-sonnet-5-5")
+    Path(renv["STUB_DIR"], "bad-cwd").write_text("")
+    run(renv, "manifest")
+    set_row(renv, "model-co", model="sonnet", effort="medium")
+    res = restart(renv, "model-co")
+    assert res.returncode == 4
+    assert "cwd" in res.stderr
+    assert "send-keys w1:p2 esc" in stub_log(renv)
