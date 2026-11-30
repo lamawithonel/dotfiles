@@ -25,8 +25,11 @@ Environment (all optional):
   HOMELAB_UNLOAD_URL          llama-swap base URL (http://localhost:8080)
   HOMELAB_UNLOAD_DB           llama-swap metrics.sqlite
   HOMELAB_UNLOAD_CGROUP       llama-swap.service cgroup directory
-  HOMELAB_UNLOAD_MIN_IDLE_SEC idle seconds required (600, the medium tier);
-                              a request's claims never lower it
+  HOMELAB_UNLOAD_MIN_IDLE_SEC idle seconds required at medium confidence
+                              (600); a request's claims never lower it
+  HOMELAB_UNLOAD_FOREIGN_IDLE_SEC  idle seconds at low confidence (1800)
+  HOMELAB_UNLOAD_SLACK_SEC    how close the last request must end to the
+                              claimed last use for high confidence (120)
   HOMELAB_UNLOAD_BUSY_PCT     cgroup CPU percent counted as active (5)
   HOMELAB_UNLOAD_CPU_WINDOW_S CPU sample window in seconds (1)
   HOMELAB_UNLOAD_MIN_INTERVAL seconds between unloads (30)
@@ -62,7 +65,8 @@ CGROUP = os.environ.get(
     f"user@{os.getuid()}.service/app.slice/llama-swap.service",
 )
 MIN_IDLE = float(os.environ.get("HOMELAB_UNLOAD_MIN_IDLE_SEC", "600"))
-HIGH_IDLE = 5.0  # only for an identified client, see client_identified()
+FOREIGN_IDLE = float(os.environ.get("HOMELAB_UNLOAD_FOREIGN_IDLE_SEC", "1800"))
+SLACK = float(os.environ.get("HOMELAB_UNLOAD_SLACK_SEC", "120"))
 BUSY_PCT = float(os.environ.get("HOMELAB_UNLOAD_BUSY_PCT", "5"))
 CPU_WINDOW = float(os.environ.get("HOMELAB_UNLOAD_CPU_WINDOW_S", "1"))
 MIN_INTERVAL = float(os.environ.get("HOMELAB_UNLOAD_MIN_INTERVAL", "30"))
@@ -72,6 +76,7 @@ MAX_PER_RUN = 20
 ID_RE = re.compile(r"[a-z0-9]{8,40}")
 REQ_RE = re.compile(r"[a-z0-9]{8,40}\.json")
 MODEL_RE = re.compile(r"[A-Za-z0-9._:/-]{1,200}")
+SESSION_RE = re.compile(r"[A-Za-z0-9._:@/-]{1,64}")
 DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
 
 PRIV = -1  # private directory descriptor
@@ -177,9 +182,17 @@ def open_dir(path, label, create=False, dir_fd=None):
     return fd
 
 
-def write_result(rid, status, reason):
+def write_result(rid, status, reason, tier="", confirmed=False):
     body = json.dumps(
-        {"v": 1, "id": rid, "status": status, "reason": reason, "ts": int(time.time())}
+        {
+            "v": 1,
+            "id": rid,
+            "status": status,
+            "reason": reason,
+            "tier": tier,
+            "confirmed": confirmed,
+            "ts": int(time.time()),
+        }
     )
     tmp = f"{rid}.tmp"
     with contextlib.suppress(OSError):
@@ -214,18 +227,31 @@ def running():
         raise Failure(f"unexpected /running reply: {err}") from err
 
 
-def last_request_end():
+def db_state(model, last_use):
+    """(last served model, end of the newest request, other-model requests).
+
+    A request ends at ts_created: llama-swap stamps the finish, so
+    duration_ms is never added.  Values go in as SQL parameters.
+    """
     try:
         con = sqlite3.connect(f"file:{DB}?mode=ro", uri=True, timeout=2)
         try:
             row = con.execute(
-                "select coalesce(max(ts_created + duration_ms / 1000), 0) from activity"
+                "select ts_created, model_id from activity "
+                "order by ts_created desc, id desc limit 1"
             ).fetchone()
+            since = (last_use if last_use is not None else 0) - SLACK
+            other = con.execute(
+                "select count(*) from activity where model_id <> ? and ts_created > ?",
+                (model, since),
+            ).fetchone()[0]
         finally:
             con.close()
-        return int(row[0])
     except sqlite3.Error as err:
         raise Failure(f"metrics.sqlite unreadable: {err}") from err
+    if row is None:
+        return None, 0, int(other)
+    return str(row[1]), int(row[0]), int(other)
 
 
 def cpu_usec():
@@ -240,23 +266,22 @@ def cpu_usec():
     raise Failure("llama-swap cgroup has no usage_usec")
 
 
-def client_identified(rid):
-    """True when llama-swap's newest request came from the requester.
+def classify(model, last_use, st):
+    """Tier from llama-swap's own state and the request's named model and
+    last use: (tier, confirmed, why).  A request's tier claim is never read."""
+    last_model, last_end, other = st
+    if last_use is None:
+        return "medium", False, "no last-use claim"
+    if last_model != model:
+        return "low", False, "another model was served last"
+    if abs(last_end - last_use) > SLACK:
+        return "medium", False, "newest request is not at the claimed last use"
+    if other > 0:
+        return "medium", False, "another model was requested since"
+    return "high", True, "model and last use match llama-swap's state"
 
-    llama-swap logs only ip:127.0.0.1 and metrics.sqlite is readable by
-    every sandboxed session, so no client can be identified today.  The
-    high idle tier (5 s) stays closed until this can say yes.
-    """
-    return False
 
-
-def check_idle(rid):
-    floor = HIGH_IDLE if client_identified(rid) else MIN_IDLE
-    idle = time.time() - last_request_end()
-    if idle < floor:
-        raise Refuse(
-            f"helper idle floor not met ({int(floor)} s; llama-swap idle {int(idle)} s)"
-        )
+def check_cpu():
     t0, u0 = time.time(), cpu_usec()
     time.sleep(CPU_WINDOW)
     dt, du = time.time() - t0, cpu_usec() - u0
@@ -288,7 +313,7 @@ def record_unload():
 
 
 def parse(dirfd, name):
-    """Return (id, model, dry) from a request file, or raise Refuse."""
+    """Return the validated request fields, or raise Refuse."""
     try:
         fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=dirfd)
     except OSError as err:
@@ -314,21 +339,58 @@ def parse(dirfd, name):
         raise Refuse("bad time")
     if not time.time() - STALE <= ts <= time.time() + 5:
         raise Refuse("stale request")
-    return rid, model, req.get("dry") is True
+    last_use = req.get("last_use")
+    if last_use is not None and (
+        isinstance(last_use, bool)
+        or not isinstance(last_use, (int, float))
+        or not 0 <= last_use <= ts + 5
+    ):
+        raise Refuse("bad last_use")
+    session = req.get("session")
+    if session is not None and not (
+        isinstance(session, str) and SESSION_RE.fullmatch(session)
+    ):
+        raise Refuse("bad session")
+    return {
+        "id": rid,
+        "model": model,
+        "dry": req.get("dry") is True,
+        "last_use": last_use,
+        "session": session,
+    }
 
 
-def decide(rid, model, dry):
-    """Run every check, then unload.  Returns (status, reason)."""
+def decide(req):
+    """Run every check, then unload.  Returns (status, reason, tier, confirmed)."""
+    model = req["model"]
     state = running().get(model)
     if state is None:
-        raise Refuse("model is not loaded")
+        raise Refuse("model is not loaded", "", False)
     if state != "ready":
-        raise Refuse(f"model state is {state}, not ready")
-    check_idle(rid)
-    if seconds_since_last_unload() < MIN_INTERVAL:
-        raise Refuse("rate limit: an unload ran moments ago")
-    if dry:
-        return "dry-ok", "all checks passed; dry run unloads nothing"
+        raise Refuse(f"model state is {state}, not ready", "", False)
+    st = db_state(model, req["last_use"])
+    tier, confirmed, why = classify(model, req["last_use"], st)
+    if st[1] > int(time.time()):
+        raise Refuse(
+            f"llama-swap request newer than now ({st[1] - int(time.time())} s): "
+            "treated as in flight",
+            tier,
+            False,
+        )
+    floor = {"high": 0.0, "medium": MIN_IDLE, "low": max(MIN_IDLE, FOREIGN_IDLE)}[tier]
+    idle = max(0.0, time.time() - st[1])
+    try:
+        if idle < floor:
+            raise Refuse(
+                f"helper idle floor not met ({int(floor)} s; llama-swap idle {int(idle)} s)"
+            )
+        check_cpu()
+        if seconds_since_last_unload() < MIN_INTERVAL:
+            raise Refuse("rate limit: an unload ran moments ago")
+    except Refuse as err:
+        raise Refuse(err.args[0], tier, confirmed) from err
+    if req["dry"]:
+        return "dry-ok", f"all checks passed ({why}); nothing unloaded", tier, confirmed
     http("POST", "/api/models/unload/" + urllib.parse.quote(model, safe=""))
     try:
         record_unload()
@@ -336,7 +398,7 @@ def decide(rid, model, dry):
         log({"event": "warning", "reason": f"cannot record the unload: {err}"})
     for _ in range(10):
         if model not in running():
-            return "unloaded", "model unloaded"
+            return "unloaded", f"model unloaded ({tier} confidence)", tier, confirmed
         time.sleep(0.5)
     raise Failure("unload accepted but the model is still loaded")
 
@@ -353,21 +415,37 @@ def remove_request(dirfd, name):
 
 def handle(dirfd, name):
     rid = name[:-5]
-    model = None
+    req = {}
+    tier, confirmed = "", False
     try:
-        rid, model, dry = parse(dirfd, name)
-        status, reason = decide(rid, model, dry)
+        req = parse(dirfd, name)
+        rid = req["id"]
+        status, reason, tier, confirmed = decide(req)
     except Refuse as err:
-        status, reason = "refused", str(err)
+        status, reason = "refused", str(err.args[0])
+        if len(err.args) == 3:
+            tier, confirmed = err.args[1], err.args[2]
     except Failure as err:
         status, reason = "error", str(err)
     except Exception as err:  # noqa: BLE001 - never unload on a surprise
         status, reason = "error", f"internal error: {type(err).__name__}"
     try:
-        write_result(rid, status, reason)
+        write_result(rid, status, reason, tier, confirmed)
     except OSError as err:
         log({"event": "warning", "id": rid, "reason": f"no result written: {err}"})
-    log({"event": status, "id": rid, "model": model, "reason": reason})
+    log(
+        {
+            "event": status,
+            "id": rid,
+            "model": req.get("model"),
+            "last_use": req.get("last_use"),
+            "session": req.get("session"),
+            "claimed_last_use": req.get("last_use") is not None,
+            "tier": tier,
+            "confirmed": confirmed,
+            "reason": reason,
+        }
+    )
     remove_request(dirfd, name)
 
 

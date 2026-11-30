@@ -27,7 +27,7 @@ setup() {
 	export HOMELAB_UNLOAD_URL="http://127.0.0.1:$(cat "${S}/port")"
 	printf 'usage_usec 1000000\n' > "${HOMELAB_UNLOAD_CGROUP}/cpu.stat"
 	now="$(date +%s)"
-	sqlite3 "$HOMELAB_UNLOAD_DB" "create table activity (id integer primary key, ts_created integer, duration_ms integer); insert into activity (ts_created, duration_ms) values ($((now - 1200)), 1000);"
+	sqlite3 "$HOMELAB_UNLOAD_DB" "create table activity (id integer primary key, ts_created integer, duration_ms integer, model_id text); insert into activity (ts_created, duration_ms, model_id) values ($((now - 1200)), 1000, 'm1');"
 }
 
 teardown() {
@@ -341,4 +341,137 @@ survives() {
 	[ -e "${REQ}/keepme.txt" ]
 	[ "$(find "$REQ" -name 'zzzzzz*.json' | wc -l)" -eq 0 ]
 	survives
+}
+
+# --- zero-delay reclaim at high confidence (user ruling 2026-11-30) ------
+# The helper re-checks every condition itself from llama-swap's state.
+
+one_row() { # $1 model, $2 seconds ago (ts_created), replaces all rows
+	sqlite3 "$HOMELAB_UNLOAD_DB" "delete from activity; insert into activity (ts_created, duration_ms, model_id) values ($(($(date +%s) - $2)), 1000, '$1');"
+}
+
+claim() { # $1 id, $2 last-use offset (s ago), $3 session
+	req "$1" m1 0 ",\"last_use\":$(($(date +%s) - $2)),\"session\":\"${3:-sess}\""
+}
+
+setup_model_col() {
+	:
+}
+
+@test "high: a confirmed claim unloads with no idle wait" {
+	setup_model_col
+	one_row m1 20
+	claim oooooooo1 20 sess-a
+	"$HELPER" --once
+	[ "$(status_of oooooooo1)" = unloaded ]
+	[ "$(jq -r .tier "${RES}/oooooooo1.json")" = high ]
+	[ "$(jq -r .confirmed "${RES}/oooooooo1.json")" = true ]
+	jq -e '.session == "sess-a" and .confirmed == true and .tier == "high"' "${PRIV}/helper.jsonl"
+}
+
+@test "high: the same claim with a model still starting is refused" {
+	setup_model_col
+	one_row m1 20
+	echo '[{"model":"m1","state":"starting"}]' > "${S}/running.json"
+	claim oooooooo2 20
+	"$HELPER" --once
+	[ "$(status_of oooooooo2)" = refused ]
+	[ ! -e "${S}/calls" ]
+}
+
+@test "high: the same claim with a busy CPU sample is refused" {
+	setup_model_col
+	one_row m1 20
+	claim oooooooo3 20
+	export HOMELAB_UNLOAD_CPU_WINDOW_S=1
+	(sleep 0.6 && printf 'usage_usec 9000000\n' > "${HOMELAB_UNLOAD_CGROUP}/cpu.stat") &
+	"$HELPER" --once
+	wait
+	[ "$(status_of oooooooo3)" = refused ]
+	[ ! -e "${S}/calls" ]
+}
+
+@test "high: another model served since drops to the medium wait" {
+	setup_model_col
+	one_row m1 20
+	sqlite3 "$HOMELAB_UNLOAD_DB" "insert into activity (ts_created, duration_ms, model_id) values ($(($(date +%s) - 60)), 1000, 'm9');"
+	claim oooooooo4 20
+	"$HELPER" --once
+	[ "$(status_of oooooooo4)" = refused ]
+	[ "$(jq -r .tier "${RES}/oooooooo4.json")" = medium ]
+	[[ "$(jq -r .reason "${RES}/oooooooo4.json")" == *'idle floor not met (600 s'* ]]
+}
+
+@test "high: another model served last is low confidence" {
+	setup_model_col
+	one_row m9 20
+	claim oooooooo5 20
+	"$HELPER" --once
+	[ "$(jq -r .tier "${RES}/oooooooo5.json")" = low ]
+	[ "$(status_of oooooooo5)" = refused ]
+}
+
+@test "high: a forged claim that does not match llama-swap's state is refused and logged" {
+	setup_model_col
+	one_row m1 30
+	claim oooooooo6 1000 evil-session
+	"$HELPER" --once
+	[ "$(status_of oooooooo6)" = refused ]
+	[ ! -e "${S}/calls" ]
+	jq -e '.session == "evil-session" and .claimed_last_use == true and .confirmed == false and .event == "refused"' "${PRIV}/helper.jsonl"
+}
+
+@test "high: the request's tier claim is never read" {
+	setup_model_col
+	one_row m1 30
+	req oooooooo7 m1 0 ',"tier":"high","confirmed":true,"last_use":1'
+	"$HELPER" --once
+	[ "$(status_of oooooooo7)" = refused ]
+	[ ! -e "${S}/calls" ]
+}
+
+@test "high: the idle time comes from ts_created alone, never negative" {
+	setup_model_col
+	sqlite3 "$HOMELAB_UNLOAD_DB" "delete from activity; insert into activity (ts_created, duration_ms, model_id) values ($(date +%s), 600000, 'm1');"
+	req oooooooo8 m1
+	"$HELPER" --once
+	# A second boundary can pass during the run, so 0 or 1 s are both right.
+	[[ "$(jq -r .reason "${RES}/oooooooo8.json")" =~ 'llama-swap idle '[01]' s' ]]
+}
+
+@test "high: a bad model name, session, or last use is refused with nothing run" {
+	setup_model_col
+	one_row m1 20
+	req oooooooo9 "m1' or '1'='1" 0 ',"last_use":1'
+	req pppppppp1 m1 0 ',"session":"a b;c"'
+	req pppppppp2 m1 0 ',"last_use":"soon"'
+	req pppppppp3 m1 0 ',"last_use":9999999999'
+	"$HELPER" --once
+	for i in oooooooo9 pppppppp1 pppppppp2 pppppppp3; do [ "$(status_of $i)" = refused ]; done
+	[ ! -e "${S}/calls" ]
+	[ "$(sqlite3 "$HOMELAB_UNLOAD_DB" 'select count(*) from activity')" = 1 ]
+}
+
+@test "high: the rate limit still applies to a confirmed claim" {
+	setup_model_col
+	one_row m1 20
+	claim qqqqqqqq1 20
+	HOMELAB_UNLOAD_MIN_INTERVAL=300 "$HELPER" --once
+	[ "$(status_of qqqqqqqq1)" = unloaded ]
+	echo '[{"model":"m1","state":"ready"}]' > "${S}/running.json"
+	claim qqqqqqqq2 20
+	HOMELAB_UNLOAD_MIN_INTERVAL=300 "$HELPER" --once
+	[ "$(status_of qqqqqqqq2)" = refused ]
+	[[ "$(jq -r .reason "${RES}/qqqqqqqq2.json")" == *'rate limit'* ]]
+}
+
+@test "future: a request stamped later than now is in flight, even on the high path" {
+	setup_model_col
+	sqlite3 "$HOMELAB_UNLOAD_DB" "delete from activity; insert into activity (ts_created, duration_ms, model_id) values ($(($(date +%s) + 30)), 1000, 'm1');"
+	req rrrrrrrr1 m1 0 ",\"last_use\":$(date +%s),\"session\":\"s-f\""
+	"$HELPER" --once
+	[ "$(status_of rrrrrrrr1)" = refused ]
+	[[ "$(jq -r .reason "${RES}/rrrrrrrr1.json")" == *'request newer than now ('*'): treated as in flight'* ]]
+	[ ! -e "${S}/calls" ]
+	jq -e '.session == "s-f" and .event == "refused" and (.reason | test("treated as in flight"))' "${PRIV}/helper.jsonl"
 }

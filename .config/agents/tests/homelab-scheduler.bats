@@ -421,7 +421,7 @@ curl_stub() {
 	ls_state 6000 2000 5000000 30 5000000
 	run "$SCRIPT" --lane gpu --min-mem-gib 1 -- echo no
 	[ "$status" -eq 75 ]
-	[[ "$output" == *'about 20'* ]]
+	[[ "$output" == *'about 199'* ]]
 }
 
 @test "gpu/llama-swap: an unload that frees too little refuses" {
@@ -490,10 +490,39 @@ conf_setup() { # $1 idle seconds
 	[[ "$output" == *'llama-swap is active'* ]]
 }
 
-@test "gpu/confidence: a match still needs the idle seconds" {
-	conf_setup 2
+@test "gpu/confidence: a match reclaims at once, with no idle wait" {
+	conf_setup 0
 	run "$SCRIPT" --lane gpu --min-mem-gib 1 --llama-swap-model m1 \
-		--llama-swap-last-use "$(($(date +%s) - 2))" -- echo no
+		--llama-swap-last-use "$(($(date +%s) - 1))" -- echo ok
+	[ "$status" -eq 0 ]
+	run jq -r 'select(.event == "grant") | .gpu' "$GRANTS"
+	[[ "$output" == *'need_idle_s=0'* ]]
+}
+
+@test "gpu/confidence: a match with no baseline still reclaims at once" {
+	export STUB_USED_MIB=1000
+	curl_stub
+	gpu_card 8192 7700
+	ls_state 6000 0 5000000 none 0
+	run "$SCRIPT" --lane gpu --min-mem-gib 1 --llama-swap-model m1 \
+		--llama-swap-last-use "$(($(date +%s) - 1))" -- echo ok
+	[ "$status" -eq 0 ]
+}
+
+@test "gpu/confidence: a match with a busy CPU sample refuses" {
+	curl_stub
+	gpu_card 8192 7700
+	ls_state 6000 20 40000000 30 5000000
+	run "$SCRIPT" --lane gpu --min-mem-gib 1 --llama-swap-model m1 \
+		--llama-swap-last-use "$(($(date +%s) - 20))" -- echo no
+	[ "$status" -eq 75 ]
+}
+
+@test "gpu/confidence: another model served since falls to the grace period" {
+	conf_setup 20
+	ls_other_row m9 60
+	run "$SCRIPT" --lane gpu --min-mem-gib 1 --llama-swap-model m1 \
+		--llama-swap-last-use "$(($(date +%s) - 20))" -- echo no
 	[ "$status" -eq 75 ]
 }
 
@@ -596,4 +625,61 @@ conf_setup() { # $1 idle seconds
 	[[ "$output" == *'helper idle floor not met (600 s; llama-swap idle 12 s)'* ]]
 	run jq -r 'select(.event == "refuse") | .gpu' "$GRANTS"
 	[[ "$output" == *'decision=refuse-unload-floor'* ]]
+}
+
+@test "gpu/end-time: a request ends at ts_created, so idle is never negative" {
+	gpu_card 8192 7700
+	ls_state 6000 0 5000000 30 5000000
+	sqlite3 "$HOMELAB_LLAMA_SWAP_DB" 'update activity set duration_ms = 600000'
+	run "$SCRIPT" --lane gpu --min-mem-gib 1 -- echo no
+	[ "$status" -eq 75 ]
+	[[ "$output" == *'idle 1 s'* || "$output" == *'idle 2 s'* ]]
+}
+
+@test "gpu/sql: an injection attempt in the model name exits 64 and runs no query" {
+	gpu_card 8192 7700
+	ls_state 6000 2000 5000000 30 5000000
+	run "$SCRIPT" --lane gpu --llama-swap-model "m1' or 1=1; drop table activity; --" \
+		--llama-swap-last-use 1 -- echo no
+	[ "$status" -eq 64 ]
+	HOMELAB_LLAMA_SWAP_MODEL="m1'; drop table activity; --" run "$SCRIPT" --lane gpu -- echo no
+	[ "$status" -eq 64 ]
+	[ "$(sqlite3 "$HOMELAB_LLAMA_SWAP_DB" 'select count(*) from activity')" = 1 ]
+}
+
+@test "gpu/sql: a model name over 200 characters exits 64" {
+	run "$SCRIPT" --lane gpu --llama-swap-model "$(head -c 201 /dev/zero | tr '\0' a)" -- echo no
+	[ "$status" -eq 64 ]
+}
+
+@test "gpu/session: the claim is logged with its session and sent to the helper" {
+	export STUB_STATUS=refused STUB_REASON='helper idle floor not met (600 s; llama-swap idle 12 s)'
+	curl_stub
+	gpu_card 8192 7700
+	ls_state 6000 2000 5000000 30 5000000
+	run "$SCRIPT" --lane gpu --min-mem-gib 1 --session sess-1 --llama-swap-model m1 \
+		--llama-swap-last-use "$(($(date +%s) - 2000))" -- echo no
+	[ "$status" -eq 75 ]
+	run jq -r 'select(.event == "refuse") | .gpu' "$GRANTS"
+	[[ "$output" == *'session=sess-1'* ]]
+	jq -e '.session == "sess-1" and (.last_use | type == "number")' "${BATS_TEST_TMPDIR}/helper.log"
+}
+
+@test "gpu/session: a bad session name exits 64" {
+	run "$SCRIPT" --lane gpu --session 'a b;c' -- echo no
+	[ "$status" -eq 64 ]
+}
+
+@test "gpu/future: a request stamped later than now is in flight, even on the high path" {
+	curl_stub
+	gpu_card 8192 7700
+	ls_state 6000 -50 5000000 30 5000000
+	run "$SCRIPT" --lane gpu --min-mem-gib 1 --session s-f --llama-swap-model m1 \
+		--llama-swap-last-use "$(date +%s)" -- echo no
+	[ "$status" -eq 75 ]
+	[[ "$output" == *'request newer than now ('*'): treated as in flight'* ]]
+	run jq -r 'select(.event == "refuse") | .gpu' "$GRANTS"
+	[[ "$output" == *'decision=refuse-future'* ]]
+	[[ "$output" == *'session=s-f'* ]]
+	[ ! -e "${BATS_TEST_TMPDIR}/helper.log" ]
 }

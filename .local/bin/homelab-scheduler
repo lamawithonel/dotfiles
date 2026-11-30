@@ -29,6 +29,8 @@
 #                     Lane gpu: Unix time the caller last used it (env
 #                     HOMELAB_LLAMA_SWAP_LAST_USE).  With the model, it
 #                     raises confidence that nobody else uses the model.
+#   --session NAME    Lane gpu: who is asking, logged with every
+#                     claim (env HOMELAB_SESSION or CLAUDE_SESSION_NAME).
 #   --eta-min N       Expected minutes, shown on the desktop semaphore
 #                     (default: 60).
 #   --timeout SEC     Give up waiting for the lock after SEC seconds
@@ -60,7 +62,8 @@
 #   - confidence sets the idle time required.  High (the caller's model
 #     is the last one served, its last use matches the newest request
 #     within HOMELAB_LLAMA_SWAP_SLACK_SEC, and no other model was
-#     served since): HOMELAB_LLAMA_SWAP_HIGH_IDLE_SEC (default 5).
+#     served since): no wait (HOMELAB_LLAMA_SWAP_HIGH_IDLE_SEC, default 0),
+#     and the helper re-checks every condition itself.
 #     Medium (no expectation given, or other requests since): the
 #     grace period.  Low (another model is loaded, or the caller's last
 #     use is older than globalTTL): HOMELAB_LLAMA_SWAP_FOREIGN_GRACE_SEC
@@ -140,7 +143,7 @@ readonly LS_OTHER_GIB="${HOMELAB_LLAMA_SWAP_OTHER_GIB:-2}"
 readonly LS_DB="${HOMELAB_LLAMA_SWAP_DB:-${HOME}/.local/state/llama-swap/metrics.sqlite}"
 readonly LS_CONFIG="${HOMELAB_LLAMA_SWAP_CONFIG:-${HOME}/.config/llama-swap/config.yaml}"
 readonly LS_SLACK_SEC="${HOMELAB_LLAMA_SWAP_SLACK_SEC:-120}"
-readonly LS_HIGH_IDLE_SEC="${HOMELAB_LLAMA_SWAP_HIGH_IDLE_SEC:-5}"
+readonly LS_HIGH_IDLE_SEC="${HOMELAB_LLAMA_SWAP_HIGH_IDLE_SEC:-0}"
 readonly LS_FOREIGN_GRACE_SEC="${HOMELAB_LLAMA_SWAP_FOREIGN_GRACE_SEC:-1800}"
 readonly LS_WAIT_SEC="${HOMELAB_LLAMA_SWAP_WAIT_SEC:-10}"
 readonly UNLOAD_PRIV_DIR="${HOMELAB_UNLOAD_PRIV:-${XDG_STATE_HOME}/homelab-unload-helper}"
@@ -237,6 +240,7 @@ _check_home() {
 # LS_BUSY (0 or 1), LS_NOBASE (0 or 1), and LS_EVIDENCE.
 _ls_state() {
 	LS_ERR=''
+	LS_FUTURE=0
 	LS_NOBASE=0
 	LS_BUSY=0
 	LS_IDLE_S=0
@@ -258,11 +262,17 @@ _ls_state() {
 		LS_ERR='llama-swap metrics.sqlite is unreadable'
 		return 0
 	fi
-	_q='select coalesce(max(ts_created + duration_ms / 1000), 0), coalesce((select model_id from activity order by ts_created desc, id desc limit 1), '"'-'"'), 0 from activity'
+	# A request ends at ts_created (llama-swap stamps the finish), so
+	# duration_ms is never added.  Values reach sqlite3 as parameters.
+	_q='select coalesce(max(ts_created), 0), coalesce((select model_id from activity order by ts_created desc, id desc limit 1), '"'-'"'), 0 from activity'
+	_row=''
 	if [ -n "$LS_MODEL" ] && [ -n "$LS_LAST_USE" ]; then
-		_q="select coalesce(max(ts_created + duration_ms / 1000), 0), coalesce((select model_id from activity order by ts_created desc, id desc limit 1), '-'), (select count(*) from activity where model_id <> '${LS_MODEL}' and ts_created + duration_ms / 1000 > $((LS_LAST_USE - LS_SLACK_SEC))) from activity"
+		_q='select coalesce(max(ts_created), 0), coalesce((select model_id from activity order by ts_created desc, id desc limit 1), '"'-'"'), (select count(*) from activity where model_id <> @model and ts_created > @since) from activity'
+		_row="$(sqlite3 -readonly -separator ' ' -cmd ".parameter set @model '${LS_MODEL}'" \
+			-cmd ".parameter set @since $((LS_LAST_USE - LS_SLACK_SEC))" "$LS_DB" "$_q" 2> /dev/null)" || _row=''
+	else
+		_row="$(sqlite3 -readonly -separator ' ' "$LS_DB" "$_q" 2> /dev/null)" || _row=''
 	fi
-	_row="$(sqlite3 -readonly -separator ' ' "$LS_DB" "$_q" 2> /dev/null)" || _row=''
 	read -r _end LS_LAST_MODEL LS_OTHER_N <<- EOF
 		${_row}
 	EOF
@@ -306,6 +316,8 @@ _ls_state() {
 	if [ "$_busy_at" -gt "$_last" ]; then
 		_last="$_busy_at"
 	fi
+	LS_FUTURE=0
+	[ "$_end" -le "$EPOCH" ] || LS_FUTURE=$((_end - EPOCH))
 	LS_IDLE_S=$((EPOCH - _last))
 	[ "$LS_IDLE_S" -ge 0 ] || LS_IDLE_S=0
 	LS_EVIDENCE="last_model=${LS_LAST_MODEL} other_model_reqs=${LS_OTHER_N} loaded_mib=${LS_LOADED_MIB} idle_s=${LS_IDLE_S} grace_s=${LS_GRACE_SEC} cpu_pct=${_pct} busy_pct=${LS_BUSY_PCT} baseline=$((1 - LS_NOBASE))"
@@ -341,6 +353,12 @@ _gpu_short() {
 	{ [ "$LS_LOADED_MIB" -ge "$LS_MIN_MIB" ] && [ $(($2 + _reclaim)) -ge $((MIN_VRAM_GIB * 1024)) ]; } \
 		|| _gpu_refuse refuse-unknown "$_ev reclaimable_mib=${_reclaim}" \
 			"a GPU has under ${MIN_VRAM_GIB} GiB VRAM free and the holder is unknown (llama-swap does not hold enough)"
+	# A request stamped later than now is in flight (or the clocks
+	# disagree): never idle, on every path.
+	if [ "$LS_FUTURE" -gt 0 ]; then
+		_gpu_refuse refuse-future "$_ev session=${SESSION:--} expected=${LS_MODEL:--} last_use=${LS_LAST_USE:--} future_s=${LS_FUTURE}" \
+			"llama-swap request newer than now (${LS_FUTURE} s): treated as in flight"
+	fi
 	# Who used it last?  Confidence and the idle time it requires.
 	_ttl_cfg
 	_conf=medium
@@ -368,12 +386,12 @@ _gpu_short() {
 		high) _need_idle="$LS_HIGH_IDLE_SEC" ;;
 		low) _need_idle="$LS_FOREIGN_GRACE_SEC" ;;
 	esac
-	_ev="${_ev} conf=${_conf} why=${_why} need_idle_s=${_need_idle} expected=${LS_MODEL:--} last_use=${LS_LAST_USE:--}"
+	_ev="${_ev} conf=${_conf} why=${_why} need_idle_s=${_need_idle} expected=${LS_MODEL:--} last_use=${LS_LAST_USE:--} session=${SESSION:--}"
 	if [ "$LS_BUSY" -eq 1 ] || [ "$LS_IDLE_S" -lt "$_need_idle" ]; then
 		_gpu_refuse refuse-active "$_ev" \
 			"llama-swap is active or idle ${LS_IDLE_S} s, inside the ${_need_idle} s needed (${_conf} confidence: ${_why})"
 	fi
-	if [ "$LS_NOBASE" -eq 1 ]; then
+	if [ "$LS_NOBASE" -eq 1 ] && [ "$_conf" != high ]; then
 		if [ "$DRY_RUN" -eq 1 ]; then
 			_gpu_refuse refuse-nobaseline "$_ev" \
 				'dry run: no recent CPU baseline for llama-swap; a real run records one and decides on retry'
@@ -429,18 +447,27 @@ _ttl_left() {
 _unload_request() {
 	REQ_ID="r${NOW_MS}p$$"
 	REQ_STATUS=silent
+	REQ_TIER=''
+	REQ_CONFIRMED=''
 	REQ_REASON=''
 	_rq="${POOL_DIR}/unload-requests"
 	_rs="${UNLOAD_PRIV_DIR}/results"
 	[ -d "$_rq" ] || (umask 077 && mkdir -p "$_rq")
 	_rf="${_rs}/${REQ_ID}.json"
-	printf '{"v":1,"id":"%s","model":"%s","ts":%s,"dry":false}\n' \
-		"$REQ_ID" "$LS_LAST_MODEL" "$EPOCH" > "${_rq}/${REQ_ID}.tmp"
+	_extra=''
+	if [ -n "$LS_MODEL" ] && [ -n "$LS_LAST_USE" ]; then
+		_extra=",\"last_use\":${LS_LAST_USE}"
+	fi
+	[ -z "$SESSION" ] || _extra="${_extra},\"session\":\"${SESSION}\""
+	printf '{"v":1,"id":"%s","model":"%s","ts":%s,"dry":false%s}\n' \
+		"$REQ_ID" "$LS_LAST_MODEL" "$EPOCH" "$_extra" > "${_rq}/${REQ_ID}.tmp"
 	mv -f "${_rq}/${REQ_ID}.tmp" "${_rq}/${REQ_ID}.json"
 	_w=0
 	while [ "$_w" -lt $((UNLOAD_WAIT_SEC * 5)) ]; do
 		if [ -r "$_rf" ]; then
 			REQ_STATUS="$(sed -n 's/.*"status": "\([a-z-]*\)".*/\1/p' "$_rf")"
+			REQ_TIER="$(sed -n 's/.*"tier": "\([a-z]*\)".*/\1/p' "$_rf")"
+			REQ_CONFIRMED="$(sed -n 's/.*"confirmed": \(true\|false\).*/\1/p' "$_rf")"
 			REQ_REASON="$(sed -n 's/.*"reason": "\([^"]*\)".*/\1/p' "$_rf" | tr -cd 'A-Za-z0-9._@:+=/ ();,-')"
 			return 0
 		fi
@@ -470,21 +497,21 @@ _gpu_unload() {
 	case "$REQ_STATUS" in
 		unloaded) ;;
 		silent)
-			_gpu_refuse refuse-unload-silent "${GPU_NOTE#decision=reclaim } req=${REQ_ID} unload=silent ttl_left_s=${TTL_LEFT}" \
+			_gpu_refuse refuse-unload-silent "${GPU_NOTE#decision=reclaim } req=${REQ_ID} session=${SESSION:--} helper_tier=${REQ_TIER:--} helper_confirmed=${REQ_CONFIRMED:--} unload=silent ttl_left_s=${TTL_LEFT}" \
 				"llama-swap idle but the unload helper is absent or silent after ${UNLOAD_WAIT_SEC} s (llama-swap's own TTL frees it in about ${TTL_LEFT} s)"
 			;;
 		refused)
 			case "$REQ_REASON" in
 				'helper idle floor not met'*)
-					_gpu_refuse refuse-unload-floor "${GPU_NOTE#decision=reclaim } req=${REQ_ID} unload=floor ttl_left_s=${TTL_LEFT}" \
+					_gpu_refuse refuse-unload-floor "${GPU_NOTE#decision=reclaim } req=${REQ_ID} session=${SESSION:--} helper_tier=${REQ_TIER:--} helper_confirmed=${REQ_CONFIRMED:--} unload=floor ttl_left_s=${TTL_LEFT}" \
 						"${REQ_REASON} (llama-swap's own TTL frees it in about ${TTL_LEFT} s)"
 					;;
 			esac
-			_gpu_refuse refuse-unload-helper "${GPU_NOTE#decision=reclaim } req=${REQ_ID} unload=${REQ_STATUS} ttl_left_s=${TTL_LEFT}" \
+			_gpu_refuse refuse-unload-helper "${GPU_NOTE#decision=reclaim } req=${REQ_ID} session=${SESSION:--} helper_tier=${REQ_TIER:--} helper_confirmed=${REQ_CONFIRMED:--} unload=${REQ_STATUS} ttl_left_s=${TTL_LEFT}" \
 				"llama-swap idle but the unload helper answered ${REQ_STATUS}: ${REQ_REASON} (llama-swap's own TTL frees it in about ${TTL_LEFT} s)"
 			;;
 		*)
-			_gpu_refuse refuse-unload-helper "${GPU_NOTE#decision=reclaim } req=${REQ_ID} unload=${REQ_STATUS} ttl_left_s=${TTL_LEFT}" \
+			_gpu_refuse refuse-unload-helper "${GPU_NOTE#decision=reclaim } req=${REQ_ID} session=${SESSION:--} helper_tier=${REQ_TIER:--} helper_confirmed=${REQ_CONFIRMED:--} unload=${REQ_STATUS} ttl_left_s=${TTL_LEFT}" \
 				"llama-swap idle but the unload helper answered ${REQ_STATUS}: ${REQ_REASON} (llama-swap's own TTL frees it in about ${TTL_LEFT} s)"
 			;;
 	esac
@@ -497,10 +524,10 @@ _gpu_unload() {
 	done
 	_gpu_min_free
 	if [ "$GPU_MIN_FREE_MIB" -lt $((MIN_VRAM_GIB * 1024)) ]; then
-		_gpu_refuse refuse-unload-short "${GPU_NOTE#decision=reclaim } req=${REQ_ID} unload=done free_after_mib=${GPU_MIN_FREE_MIB} ttl_left_s=${TTL_LEFT}" \
+		_gpu_refuse refuse-unload-short "${GPU_NOTE#decision=reclaim } req=${REQ_ID} session=${SESSION:--} helper_tier=${REQ_TIER:--} helper_confirmed=${REQ_CONFIRMED:--} unload=done free_after_mib=${GPU_MIN_FREE_MIB} ttl_left_s=${TTL_LEFT}" \
 			"unload did not free enough (${GPU_MIN_FREE_MIB} MiB free, need $((MIN_VRAM_GIB * 1024)) MiB)"
 	fi
-	GPU_NOTE="${GPU_NOTE} req=${REQ_ID} unload=done free_after_mib=${GPU_MIN_FREE_MIB}"
+	GPU_NOTE="${GPU_NOTE} req=${REQ_ID} session=${SESSION:--} helper_tier=${REQ_TIER:--} helper_confirmed=${REQ_CONFIRMED:--} unload=done free_after_mib=${GPU_MIN_FREE_MIB}"
 }
 
 # GPU lane: every card with VRAM counters needs MIN_VRAM_GIB free (or
@@ -611,6 +638,7 @@ MIN_MEM_GIB=8
 ETA_MIN=60
 MIN_VRAM_GIB=1
 LS_CLIENT=0
+SESSION="${HOMELAB_SESSION:-${CLAUDE_SESSION_NAME:-}}"
 LS_MODEL="${HOMELAB_LLAMA_SWAP_MODEL:-}"
 LS_LAST_USE="${HOMELAB_LLAMA_SWAP_LAST_USE:-}"
 GPU_NOTE=''
@@ -620,7 +648,7 @@ DRY_RUN=0
 
 while [ "$#" -gt 0 ]; do
 	case "$1" in
-		--pool | --lane | --min-mem-gib | --eta-min | --timeout | --min-vram-gib | --llama-swap-model | --llama-swap-last-use)
+		--pool | --lane | --min-mem-gib | --eta-min | --timeout | --min-vram-gib | --llama-swap-model | --llama-swap-last-use | --session)
 			[ "$#" -ge 2 ] || _fail "$1 needs a value"
 			case "$1" in
 				--pool) POOL="$2" ;;
@@ -630,6 +658,7 @@ while [ "$#" -gt 0 ]; do
 				--min-vram-gib) MIN_VRAM_GIB="$2" ;;
 				--llama-swap-model) LS_MODEL="$2" ;;
 				--llama-swap-last-use) LS_LAST_USE="$2" ;;
+				--session) SESSION="$2" ;;
 				--timeout) TIMEOUT="$2" ;;
 			esac
 			shift
@@ -663,6 +692,13 @@ _num_ok "$MIN_MEM_GIB" || _fail '--min-mem-gib must be a whole number'
 _num_ok "$MIN_VRAM_GIB" || _fail '--min-vram-gib must be a whole number'
 case "$LS_MODEL" in
 	*[!A-Za-z0-9._:/-]*) _fail '--llama-swap-model has characters outside [A-Za-z0-9._:/-]' ;;
+esac
+case "$SESSION" in
+	*[!A-Za-z0-9._:@/-]* | ?????????????????????????????????????????????????????????????????*) _fail '--session must be 1 to 64 characters of [A-Za-z0-9._:@/-]' ;;
+esac
+case "${#LS_MODEL}" in
+	[0-9] | [0-9][0-9] | 1[0-9][0-9] | 200) ;;
+	*) _fail '--llama-swap-model is longer than 200 characters' ;;
 esac
 [ -z "$LS_LAST_USE" ] || _num_ok "$LS_LAST_USE" || _fail '--llama-swap-last-use must be a Unix time in seconds'
 _num_ok "$ETA_MIN" || _fail '--eta-min must be a whole number'
