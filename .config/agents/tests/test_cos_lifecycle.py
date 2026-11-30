@@ -428,6 +428,15 @@ if args[:1] == ["__relaunch"]:
     gone = load("gone.json")
     entry = gone.pop(pane)
     save("gone.json", gone)
+    if exists("trust-prompt"):
+        entry["agent_status"] = "working"
+        entry["agent_session"] = entry.get("agent_session")
+        with open(pane_file(pane), "w") as fh:
+            fh.write("Do you trust the files in this folder?\\n")
+        data = load("agents.json")
+        data["result"]["agents"].append(entry)
+        save("agents.json", data)
+        sys.exit(0)
     if exists("no-resume"):
         sys.exit(0)
     if exists("new-id"):
@@ -455,7 +464,9 @@ elif key == "pane run" and args[3] in ("/exit", "/quit"):
         for a in data["result"]["agents"]:
             if a["pane_id"] == pane:
                 gone[pane] = a
-                sid = a["agent_session"]["value"]
+                sid = (a.get("agent_session") or {}).get("value") or ""
+                if not sid and exists("panel-sid.txt"):
+                    sid = open(os.path.join(d, "panel-sid.txt")).read().strip()
             else:
                 keep.append(a)
         data["result"]["agents"] = keep
@@ -471,12 +482,17 @@ elif key == "pane run" and args[3] == "/status":
     a = [x for x in load("agents.json")["result"]["agents"] if x["pane_id"] == pane][0]
     cwd = "/wrong" if exists("bad-cwd") else a["cwd"]
     model = open(os.path.join(d, "model.txt")).read().strip()
-    panel = "Session ID: %s\\ncwd: %s\\nModel: %s\\n" % (
-        a["agent_session"]["value"], cwd, model)
+    sid = (a.get("agent_session") or {}).get("value")
+    if exists("panel-sid.txt"):
+        sid = open(os.path.join(d, "panel-sid.txt")).read().strip()
+    panel = "Session ID: %s\\ncwd: %s\\nModel: %s\\n" % (sid, cwd, model)
     with open(os.path.join(d, "panel.txt"), "w") as fh:
         fh.write(panel)
     open(os.path.join(d, "panel-reads"), "w").write("0")
     print("{}")
+elif key == "pane process-info":
+    sys.stdout.write(open(os.path.join(d, "process-info.json")).read()
+                     if exists("process-info.json") else "{}")
 elif key == "pane read":
     if exists("panel.txt"):
         n = int(open(os.path.join(d, "panel-reads")).read()) + 1
@@ -788,3 +804,105 @@ def test_restart_fails_verify_when_the_panel_shows_another_cwd(
     assert res.returncode == 4
     assert "cwd" in res.stderr
     assert "send-keys w1:p2 esc" in stub_log(renv)
+
+
+def registry(env: dict[str, str], *entries: dict) -> None:
+    """Write synthetic Claude Code registry files and point the tool at them."""
+    reg = Path(env["STUB_DIR"]) / "sessions"
+    reg.mkdir(exist_ok=True)
+    for i, entry in enumerate(entries):
+        (reg / f"{entry.get('pid', i)}.json").write_text(json.dumps(entry))
+    env["COS_CLAUDE_SESSIONS_DIR"] = str(reg)
+
+
+def null_session(env: dict[str, str], name: str) -> None:
+    path = Path(env["STUB_DIR"]) / "agents.json"
+    data = json.loads(path.read_text())
+    for a in data["result"]["agents"]:
+        if a["terminal_title_stripped"] == name:
+            a.pop("agent_session", None)
+    path.write_text(json.dumps(data))
+
+
+def reg_entry(name: str, sid: str, pid: int = 100) -> dict:
+    return {"pid": pid, "sessionId": sid, "name": name, "cwd": "/home/x"}
+
+
+def solo(env: dict[str, str], name: str = "solo-9e") -> None:
+    add_agent(env, name, "w7:t1")
+    null_session(env, name)
+    run(env, "manifest")
+    set_row(env, name, model="claude-opus-5-5", effort="medium")
+    Path(env["STUB_DIR"], "panel-sid.txt").write_text("reg-id-1")
+
+
+def test_restart_falls_back_to_the_session_registry(renv: dict[str, str]) -> None:
+    solo(renv)
+    registry(renv, reg_entry("solo-9e", "reg-id-1"), reg_entry("other", "x", 101))
+    res = restart(renv, "solo-9e")
+    assert res.returncode == 0, res.stderr
+    assert "--resume reg-id-1 --in-pane w7:p1" in stub_log(renv)
+    launch = next(r for r in records(renv) if r["action"] == "restart-exit")
+    assert launch["session_id_from"] == "claude-sessions"
+
+
+def test_restart_registry_with_no_match_is_refused(renv: dict[str, str]) -> None:
+    solo(renv)
+    registry(renv, reg_entry("other", "x"))
+    res = restart(renv, "solo-9e")
+    assert res.returncode == 3
+    assert "no session id" in res.stderr
+    assert "pane run" not in stub_log(renv)
+
+
+def test_restart_registry_with_two_matches_is_refused(renv: dict[str, str]) -> None:
+    solo(renv)
+    registry(renv, reg_entry("solo-9e", "a", 100), reg_entry("solo-9e", "b", 101))
+    res = restart(renv, "solo-9e")
+    assert res.returncode == 3
+    assert "2 " in res.stderr
+    assert "pane run" not in stub_log(renv)
+
+
+def test_restart_registry_two_names_narrowed_by_the_pane_pid(
+    renv: dict[str, str],
+) -> None:
+    solo(renv)
+    registry(
+        renv, reg_entry("solo-9e", "old", 100), reg_entry("solo-9e", "reg-id-1", 101)
+    )
+    info = {
+        "result": {
+            "process_info": {"foreground_processes": [{"name": "claude", "pid": 101}]}
+        }
+    }
+    Path(renv["STUB_DIR"], "process-info.json").write_text(json.dumps(info))
+    res = restart(renv, "solo-9e")
+    assert res.returncode == 0, res.stderr
+    assert "--resume reg-id-1" in stub_log(renv)
+
+
+def test_restart_does_not_read_the_registry_when_herdr_has_the_id(
+    renv: dict[str, str],
+) -> None:
+    Path(renv["STUB_DIR"], "model.txt").write_text("claude-sonnet-5-5")
+    run(renv, "manifest")
+    set_row(renv, "model-co", model="sonnet", effort="medium")
+    registry(renv, reg_entry("model-co", "wrong-id"))
+    res = restart(renv, "model-co")
+    assert res.returncode == 0, res.stderr
+    assert "--resume s-co " in stub_log(renv)
+    exit_rec = next(r for r in records(renv) if r["action"] == "restart-exit")
+    assert "session_id_from" not in exit_rec
+
+
+def test_restart_stops_at_a_trust_prompt(renv: dict[str, str]) -> None:
+    Path(renv["STUB_DIR"], "trust-prompt").write_text("")
+    run(renv, "manifest")
+    set_row(renv, "model-co", model="sonnet", effort="medium")
+    res = restart(renv, "model-co")
+    assert res.returncode == 5
+    assert "needs the user: trust prompt in w1:p2" in res.stderr
+    assert "send-keys" not in stub_log(renv)
+    assert "/status" not in stub_log(renv)
+    assert records(renv)[-1]["exit_code"] == 5

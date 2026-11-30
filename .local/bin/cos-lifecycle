@@ -41,11 +41,13 @@ Gates:
     the same name, working directory, and model.
 
 Environment (for tests): COS_STATE_DIR, COS_HERDR, COS_AGENT_LAUNCH,
-COS_PROC, COS_NOW (epoch seconds), COS_ACTOR, COS_SELF, COS_WAIT_S
+COS_PROC, COS_NOW (epoch seconds), COS_ACTOR, COS_SELF, COS_CLAUDE_SESSIONS_DIR
+(default ~/.claude/sessions), COS_WAIT_S
 (restart wait, default 90), COS_POLL_S (poll gap, default 1).
 Per-unit systemd scopes are out: systemd-run fails inside bubblewrap.
 
-Exit codes: 0 ok; 1 drift; 2 usage; 3 refused by a gate; 4 tool failed.
+Exit codes: 0 ok; 1 drift; 2 usage; 3 refused by a gate; 4 tool failed;
+5 a restart stopped at a prompt only the user can answer (folder trust).
 """
 
 from __future__ import annotations
@@ -67,6 +69,7 @@ EXIT_DRIFT: Final[int] = 1
 EXIT_USAGE: Final[int] = 2
 EXIT_REFUSED: Final[int] = 3
 EXIT_TOOL: Final[int] = 4
+EXIT_USER: Final[int] = 5
 NOTICE_MIN_S: Final[int] = 60
 NOTICE_MAX_S: Final[int] = 3600
 MEM_FLOOR_GIB: Final[float] = 8.0
@@ -82,6 +85,9 @@ LAUNCH_CLASSES: Final[tuple[str, ...]] = (
     "consultant",
     "standalone",
 )
+TRUST_PROMPT: Final[re.Pattern[str]] = re.compile(
+    r"trust.{0,200}folder|folder.{0,200}trust", re.IGNORECASE | re.DOTALL
+)
 SLUG: Final[re.Pattern[str]] = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
 PRINTED_RESUME: Final[re.Pattern[str]] = re.compile(r"--(?:resume|session)[ =](\S+)")
 
@@ -92,6 +98,10 @@ class Refused(Exception):
 
 class UsageError(Exception):
     """The command line contradicts the record."""
+
+
+class NeedsUser(Exception):
+    """The session waits on a prompt only the user may answer."""
 
 
 class ToolError(Exception):
@@ -480,6 +490,52 @@ def session_value(agent: Mapping[str, Any] | None) -> str | None:
     return str(value) if value else None
 
 
+def sessions_dir() -> Path:
+    """Claude Code's session registry (one PID.json per live session)."""
+    env = os.environ.get("COS_CLAUDE_SESSIONS_DIR")
+    return Path(env) if env else Path.home() / ".claude/sessions"
+
+
+def pane_claude_pids(pane: str) -> set[int]:
+    """Pids of the claude processes in the pane's foreground, if herdr says."""
+    try:
+        info = herdr_json("pane", "process-info", "--pane", pane)
+        procs = info["result"]["process_info"]["foreground_processes"]
+    except (ToolError, KeyError, TypeError):
+        return set()
+    return {int(p["pid"]) for p in procs if p.get("name") == "claude" and "pid" in p}
+
+
+def registry_session_id(name: str, pane: str) -> str:
+    """The sessionId of the one registry entry named `name`.
+
+    Fields used: name, sessionId, pid.  When herdr also names the pane's
+    claude pids, an entry must match one of them.  Zero or several matches
+    refuse.
+    """
+    found: list[dict[str, Any]] = []
+    for path in sorted(sessions_dir().glob("*.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if (
+            isinstance(data, dict)
+            and data.get("name") == name
+            and data.get("sessionId")
+        ):
+            found.append(data)
+    pids = pane_claude_pids(pane)
+    if pids and len(found) > 1:
+        found = [d for d in found if d.get("pid") in pids]
+    if len(found) != 1:
+        raise Refused(
+            f"herdr gives no session id for {name}, and the Claude session "
+            f"registry has {len(found)} entries for it (need exactly 1)"
+        )
+    return str(found[0]["sessionId"])
+
+
 def resume_token(value: str) -> str:
     """The id that --resume or --session takes for a herdr session value.
 
@@ -562,16 +618,29 @@ def check_printed_id(pane: str, rid: str) -> None:
         )
 
 
-def verify_resume(row: Mapping[str, Any], harness: str, old_value: str) -> list[str]:
-    """Check idle, the same session id, and /status; return the notes."""
+def verify_resume(
+    row: Mapping[str, Any], harness: str, old_value: str, from_registry: bool = False
+) -> list[str]:
+    """Check idle, the same session id, and /status; return the notes.
+
+    Stop at once with NeedsUser when the pane shows a folder-trust prompt.
+    The tool never answers it.
+    """
     pane = row["pane_id"]
 
     def idle() -> dict[str, Any] | None:
         agent = live_agent(pane)
-        return agent if agent and agent.get("agent_status") in IDLE_STATES else None
+        if agent and agent.get("agent_status") in IDLE_STATES:
+            return agent
+        text = herdr_text("pane", "read", pane, "--lines", "60")
+        if TRUST_PROMPT.search(text):
+            raise NeedsUser(f"needs the user: trust prompt in {pane}")
+        return None
 
     agent = wait_for(f"an idle agent in {pane}", idle)
     new_value = session_value(agent)
+    if new_value is None and from_registry:
+        new_value = registry_session_id(row["session"], pane)
     if new_value != old_value:
         raise ToolError(f"session id changed: {old_value} -> {new_value}")
     notes = ["idle", "same session id"]
@@ -622,10 +691,14 @@ def restart_in_place(
         raise Refused(f"herdr lists no agent in pane {pane}")
     if agent.get("agent_status") == "working":
         raise Refused(f"{name} is working in herdr now: wait for idle")
-    old_value = session_value(agent)
-    if old_value is None:
-        raise Refused(f"herdr gives no session id for {name}")
     harness = str(agent.get("agent") or row.get("harness") or "claude")
+    old_value = session_value(agent)
+    source: dict[str, str] = dict(used)
+    if old_value is None:
+        if harness != "claude":
+            raise Refused(f"herdr gives no session id for {name}")
+        old_value = registry_session_id(name, pane)
+        source["session_id_from"] = "claude-sessions"
     if harness not in EXIT_COMMANDS:
         raise Refused(f"{name}: unknown harness {harness}")
     rid = resume_token(old_value)
@@ -637,6 +710,7 @@ def restart_in_place(
         f"{EXIT_COMMANDS[harness]} in {pane}, id {old_value}",
         pre_notice_sent=noticed,
         cron_checked=bool(args.cron_checked),
+        extra=source,
     )
     run_tool([herdr, "pane", "run", pane, EXIT_COMMANDS[harness]])
     wait_for(f"the agent in {pane} to exit", lambda: live_agent(pane) is None)
@@ -646,7 +720,9 @@ def restart_in_place(
     log("restart-launch", name, " ".join(launch), exit_code=code, extra=used)
     if code:
         return code
-    notes = verify_resume(row, harness, old_value)
+    notes = verify_resume(
+        row, harness, old_value, source.get("session_id_from") == "claude-sessions"
+    )
     log("verify", name, "; ".join(notes))
     return 0
 
@@ -659,6 +735,9 @@ def cmd_restart(args: argparse.Namespace) -> int:
         code = restart_in_place(args.name, args, row, noticed, used)
     except Refused as err:
         log("refused", args.name, f"restart: {err}", exit_code=EXIT_REFUSED)
+        raise
+    except NeedsUser as err:
+        log("restart", args.name, f"{args.reason}: {err}", exit_code=EXIT_USER)
         raise
     except ToolError as err:
         log("restart", args.name, f"{args.reason}: {err}", exit_code=EXIT_TOOL)
@@ -809,6 +888,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     except Refused as err:
         print(f"cos-lifecycle: refused: {err}", file=sys.stderr)
         return EXIT_REFUSED
+    except NeedsUser as err:
+        print(f"cos-lifecycle: {err}", file=sys.stderr)
+        return EXIT_USER
     except UsageError as err:
         print(f"cos-lifecycle: {err}", file=sys.stderr)
         return EXIT_USAGE
