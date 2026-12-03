@@ -133,6 +133,9 @@ push back once before spending quota, then follow the confirmation.
   work needs it and closes it on IDLE.  Resume it with `--resume`.
   `cos-lifecycle` logs each start and stop.  Keep at most 15 resident
   panes.
+  An architect or project-manager coordinator is on demand too, but may
+  stay standing while a large body of work is in progress.  When the
+  user suspends that work, it closes until the work resumes.
 - A worker ends at its final report.  A consultant ends as its class
   file says.
 
@@ -146,6 +149,8 @@ once.  Address a duplicate as `name [ref]`.
 | --- | --- | --- | --- |
 | Executive | the tab the user started it in, workspace `<domain>` | `executive` | `<domain>-executive` |
 | Coordinator | a new tab in its executive's workspace | `<domain>-co` | `<domain>-co` |
+| Coordinator, architect | a new tab in its executive's workspace | `<domain>-architect-co` | `<domain>-architect-co` |
+| Coordinator, project manager | a new tab in its executive's workspace | `<domain>-pm-co` | `<domain>-pm-co` |
 | Consultant, generalist | a new tab in its creator's workspace | `<domain>-consultant-<n>` | its tab |
 | Consultant, specialist | a new tab in its creator's workspace | `<domain>-<sub-domain>-consultant` | its tab |
 | Worker panes | a pane in a worker tab | `<domain>[-<group>]-workers-<n>` | none |
