@@ -4,6 +4,7 @@
     "commit": "Assisted-By: Claude <noreply@anthropic.com>",
     "sessionUrl": false
   },
+  "cleanupPeriodDays": 3650,
   "autoCompactWindow": 400000,
   "env": {
     "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "0",
