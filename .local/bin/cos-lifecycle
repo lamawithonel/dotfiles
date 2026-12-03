@@ -51,14 +51,14 @@ Gates:
     that record proves the answer, re-reads until the highlight is on the
     wanted option, then presses enter, and logs the screen, the option,
     and the evidence in lifecycle.jsonl:
-      trust prompt          Yes, only when the named path has the recorded
-                            realpath, device, inode, owner, mode, and
-                            repository root;
+      trust prompt          Never answered: the answer is the user's
+                            (exit 5, naming the tab and the folder);
       worktree exit prompt  Keep (never Remove), only for a recorded
                             worktree at the recorded path;
       resume prompt         Resume;
       MCP approval prompt   "Use this MCP server", only for one server
-                            that was enabled before the stop.
+                            that was enabled before the stop, and
+                            only while .mcp.json hashes as it did then.
     Any other screen, a screen whose text does not parse, and a screen
     the record does not prove exit 5 with "needs the user: SCREEN in
     PANE" and send no key.  Before the resume line is typed the pane
@@ -90,11 +90,9 @@ Gates:
     file and the same cwd, name, provider, model, and thinking must show,
     with no blocked project server; a changed MCP, think, pi-rules, or
     sandbox count is only logged (restart-footer-warning).
-    Pi screens: "Trust project folder?" is answered "Trust (this session
-    only)" only for the recorded folder AND when the record proves it was
-    trusted (nearest trust.json entry true, no --no-approve, no "not
-    trusted" notice).  An untrusted or unknown record stops; answering
-    "Do not trust" awaits a user ruling.  "Allow project MCP server" is
+    Pi screens: "Trust project folder?" is never answered, whatever the
+    record shows: exit 5, naming the tab and the folder, no key (the
+    trust answer is the user's).  "Allow project MCP server" is
     answered Allow only for a server in mcp-project-approvals.json before
     the stop AND when .pi/mcp.json and .mcp.json still hash as recorded.
     The fork prompt, a missing session cwd, the resume picker, "Press any
@@ -291,6 +289,8 @@ NOT_RESTORED: Final[frozenset[str]] = frozenset(
         "--disallowedTools",
     }
 )
+# Flags a restart adds again itself from the live record.
+REBUILT: Final[frozenset[str]] = frozenset({"--worktree", "--session-dir"})
 # Flags that agent-launch builds again itself for a class.
 LAUNCH_BUILDS: Final[Mapping[str, frozenset[str]]] = {
     "coordinator": frozenset({"--allowedTools", "--disallowedTools"}),
@@ -1055,6 +1055,11 @@ def status_panel(pane: str, rid: str) -> list[str]:
 
     try:
         text = wait_for(f"the /status panel for session {rid}", panel)
+    except ToolError:
+        # The panel never opened: the typed "/status" still sits in the input.
+        # herdr ignores ctrl+u here; one "Backspace" per character clears it.
+        run_tool([herdr, "pane", "send-keys", pane, *["Backspace"] * len("/status")])
+        raise
     finally:
         run_tool([herdr, "pane", "send-keys", pane, "esc"])
     return text.splitlines()
@@ -1484,29 +1489,19 @@ def press_option(
     return chosen
 
 
-def trust_evidence(pane: str, screen: Screen, rec: Recorded | None) -> dict[str, Any]:
-    """The named folder must be the recorded one in every recorded respect."""
-    pattern = PI_TRUST_PATH if screen.kind == "pi trust prompt" else TRUST_PATH
-    found = pattern.search(screen.body)
-    if found is None:
-        raise needs_user(screen.kind, pane, "no folder path on the screen")
-    named = found.group(1).strip()
-    now_facts = folder_facts(os.path.expanduser(named))
-    if rec is None or rec.realpath is None or now_facts is None:
-        raise needs_user(screen.kind, pane, "no recorded folder to compare with")
-    recorded = {
-        "realpath": rec.realpath,
-        "dev": rec.dev,
-        "ino": rec.ino,
-        "uid": rec.uid,
-        "mode": rec.mode,
-        "repo_root": rec.repo_root,
-    }
-    diff = sorted(k for k, v in recorded.items() if now_facts.get(k) != v)
-    if diff:
-        why = f"{named} differs from the recorded folder in {', '.join(diff)}"
-        raise needs_user(screen.kind, pane, why)
-    return {"named_path": named, **now_facts}
+def trust_stop(
+    pane: str,
+    body: str,
+    kind: str = "trust prompt",
+    pattern: re.Pattern[str] = TRUST_PATH,
+) -> NeedsUser:
+    """The stop for a trust prompt (Claude Code or Pi): its answer is the user's."""
+    found = pattern.search(body)
+    folder = found.group(1).strip() if found else "unknown"
+    agent = live_agent(pane)
+    tab = str(agent["tab_id"]) if agent and agent.get("tab_id") else "unknown"
+    why = f"tab {tab}, folder {folder} -- the trust answer is the user's"
+    return needs_user(kind, pane, why)
 
 
 def worktree_evidence(
@@ -1532,29 +1527,23 @@ def worktree_evidence(
 def mcp_evidence(
     pane: str, screen: Screen, rec: Recorded | None, names: Sequence[str]
 ) -> dict[str, Any]:
-    """Approve servers only when each was enabled before the stop."""
+    """Approve servers only when each was enabled before the stop.
+
+    .mcp.json must also hash as it did before the stop (absent counts).
+    """
     if not names or rec is None:
         raise needs_user(screen.kind, pane, "not a single named server")
+    if rec.realpath is not None:
+        now = config_fingerprint(Path(rec.realpath), (".mcp.json",), hooks_too=False)
+        if now.get(".mcp.json") != rec.fingerprint.get(".mcp.json"):
+            raise needs_user(
+                screen.kind, pane, "the .mcp.json changed after the record"
+            )
     new = sorted(set(names) - set(rec.mcp_enabled))
     if new:
         why = f"server not enabled before the stop: {', '.join(new)}"
         raise needs_user(screen.kind, pane, why)
     return {"servers": list(names), "enabled_before": list(rec.mcp_enabled)}
-
-
-def pi_trust_evidence(
-    pane: str, screen: Screen, rec: Recorded | None
-) -> dict[str, Any]:
-    """The same folder as recorded, and the record proves it was trusted.
-
-    A recorded state of untrusted or unknown stops: this tool never answers
-    "Do not trust" itself (that awaits a user ruling).
-    """
-    evidence = trust_evidence(pane, screen, rec)
-    if rec is None or rec.trust != "trusted":
-        state = rec.trust if rec else "unknown"
-        raise needs_user(screen.kind, pane, f"the recorded trust state is {state}")
-    return {**evidence, "trust": dict(rec.trust_detail)}
 
 
 def pi_mcp_evidence(
@@ -1596,10 +1585,6 @@ def check_screen(
     """The option key to select and the evidence that proves it, or NeedsUser."""
     pi_name = PI_MCP_NAME.search(screen.body)
     match screen.kind:
-        case "trust prompt":
-            return "yes", trust_evidence(pane, screen, rec)
-        case "pi trust prompt":
-            return "session", pi_trust_evidence(pane, screen, rec)
         case "worktree exit prompt":
             return "keep", worktree_evidence(pane, screen, rec, options)
         case "resume prompt":
@@ -1626,6 +1611,10 @@ def answer_screen(
     Raises NeedsUser (and sends no key) for an unknown screen, a screen whose
     text does not parse, and a screen that recorded state does not prove.
     """
+    if screen.kind == "trust prompt":
+        raise trust_stop(pane, screen.body)
+    if screen.kind == "pi trust prompt":
+        raise trust_stop(pane, screen.body, screen.kind, PI_TRUST_PATH)
     if screen.spec is None:
         raise needs_user(screen.kind, pane)
     options = parse_options(screen.body, screen.spec)
@@ -1738,12 +1727,26 @@ def end_agent(
     wait_for(f"a fresh shell prompt in {pane}", fresh_shell(pane, harness))
 
 
+def take_flags(
+    words: Sequence[str], wanted: Callable[[str], bool], taking: bool
+) -> list[str]:
+    """The flags of `words` that `wanted` accepts, each with its values."""
+    out: list[str] = []
+    for word in words:
+        if word.startswith("-"):
+            taking = wanted(word.split("=", 1)[0])
+        if taking:
+            out.append(word)
+    return out
+
+
 def kept_flags(launch: str | None, cls: str) -> list[str]:
     """Flags of the recorded launch line that a resume does not restore.
 
-    An agent-launch line carries them after its `--`; a claude line carries
-    them anywhere.  A flag that agent-launch builds again for the class is
-    left out.
+    An agent-launch line carries every harness flag after its `--` (ruling
+    4a): all are passed again, except the ones agent-launch builds again for
+    the class and the ones a restart adds from the live record.  A claude line
+    carries the flags that a resume does not restore anywhere.
     """
     if not launch:
         return []
@@ -1751,20 +1754,15 @@ def kept_flags(launch: str | None, cls: str) -> list[str]:
         words = shlex.split(launch)
     except ValueError:
         return []
+    skip = LAUNCH_BUILDS.get(cls, frozenset())
     for i, word in enumerate(words):
         if os.path.basename(word) == "agent-launch":
             rest = words[i:]
-            words = rest[rest.index("--") + 1 :] if "--" in rest else []
-            break
-    skip = LAUNCH_BUILDS.get(cls, frozenset())
-    out: list[str] = []
-    taking = False
-    for word in words:
-        if word.startswith("-"):
-            taking = word.split("=", 1)[0] in NOT_RESTORED - skip
-        if taking:
-            out.append(word)
-    return out
+            if "--" not in rest:
+                return []
+            after = rest[rest.index("--") + 1 :]
+            return take_flags(after, lambda f: f not in skip | REBUILT, True)
+    return take_flags(words, lambda f: f in NOT_RESTORED - skip, False)
 
 
 def pi_default_session_dir(cwd: str) -> Path:
@@ -1958,7 +1956,7 @@ def verify_resume(
         if agent and agent.get("agent_status") in IDLE_STATES:
             return agent
         if TRUST_PROMPT.search(text):
-            raise needs_user("trust prompt", pane)
+            raise trust_stop(pane, text)
         return None
 
     agent = wait_for(f"an idle agent in {pane}", idle)

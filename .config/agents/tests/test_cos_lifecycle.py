@@ -1014,6 +1014,35 @@ def test_restart_fails_verify_when_the_panel_shows_another_cwd(
     assert "send-keys w1:p2 esc" in stub_log(renv)
 
 
+def test_status_timeout_clears_the_typed_input_before_exit(
+    renv: dict[str, str],
+) -> None:
+    Path(renv["STUB_DIR"], "model.txt").write_text("claude-sonnet-5-5")
+    Path(renv["STUB_DIR"], "panel-sid.txt").write_text("another-session")
+    run(renv, "manifest")
+    set_row(renv, "model-co", model="sonnet", effort="medium")
+    res = restart(renv, "model-co")
+    assert res.returncode == 4
+    assert "timed out waiting for the /status panel" in res.stderr
+    log = stub_log(renv)
+    typed = log.index("pane run w1:p2 /status")
+    assert "send-keys w1:p2 " + " ".join(["Backspace"] * 7) in log[typed:]
+    assert "pane run w1:p2 /exit" not in log
+    assert "agent-launch" not in log
+    assert records(renv)[-1]["exit_code"] == 4
+
+
+def test_status_panel_that_opens_does_not_clear_the_input(
+    renv: dict[str, str],
+) -> None:
+    Path(renv["STUB_DIR"], "model.txt").write_text("claude-sonnet-5-5")
+    run(renv, "manifest")
+    set_row(renv, "model-co", model="sonnet", effort="medium")
+    res = restart(renv, "model-co")
+    assert res.returncode == 0, res.stderr
+    assert "Backspace" not in stub_log(renv)
+
+
 def registry(env: dict[str, str], *entries: dict) -> None:
     """Write synthetic Claude Code registry files and point the tool at them."""
     reg = Path(env["STUB_DIR"]) / "sessions"
@@ -1228,41 +1257,31 @@ def rows(env: dict[str, str], action: str) -> list[dict]:
 
 
 @pytest.mark.parametrize("home", [False, True])
-def test_trust_screen_for_the_recorded_folder_is_approved(
+def test_trust_screen_is_never_answered_even_for_the_recorded_folder(
     renv: dict[str, str], proj: Path, home: bool
 ) -> None:
     prep(renv, proj)
     set_screens(renv, "start", trust_screen(proj, home=home))
     res = restart(renv, "model-co")
-    assert res.returncode == 0, res.stderr
-    assert answers(renv) == ["Yes, I trust this folder"]
-    after = after_launch(renv)
-    assert after.count("send-keys w1:p2 down") == 1
-    assert after.index("send-keys w1:p2 down") < after.index("send-keys w1:p2 enter")
-    st = proj.stat()
-    [ans] = rows(renv, "restart-screen")
-    assert ans["screen"] == "trust prompt"
-    assert ans["option"] == "Yes, I trust this folder"
-    ev = ans["evidence"]
-    assert ev["named_path"] == str(proj)
-    assert ev["realpath"] == str(proj.resolve())
-    assert (ev["dev"], ev["ino"], ev["uid"]) == (st.st_dev, st.st_ino, st.st_uid)
-    assert ev["mode"] == stat.S_IMODE(st.st_mode)
-    assert ev["repo_root"] is None
-    [rec] = rows(renv, "restart-record")
-    assert rec["state"]["cwd"] == str(proj)
-    assert rec["state"]["ino"] == st.st_ino
+    assert res.returncode == 5
+    assert "needs the user: trust prompt in w1:p2" in res.stderr
+    assert "send-keys" not in after_launch(renv)
+    assert answers(renv) == []
+    assert not rows(renv, "restart-screen")
+    assert records(renv)[-1]["exit_code"] == 5
 
 
-def test_trust_screen_waits_for_the_highlight_before_enter(
+def test_trust_stop_names_the_tab_and_the_folder(
     renv: dict[str, str], proj: Path
 ) -> None:
     prep(renv, proj)
-    set_screens(renv, "start", trust_screen(proj, lag=True))
+    set_screens(renv, "start", trust_screen(proj))
     res = restart(renv, "model-co")
-    assert res.returncode == 0, res.stderr
-    assert answers(renv) == ["Yes, I trust this folder"]
-    assert after_launch(renv).count("send-keys w1:p2 down") == 1
+    assert res.returncode == 5
+    assert "tab w1:t2" in res.stderr
+    assert f"folder {proj}" in res.stderr
+    assert "the trust answer is the user's" in res.stderr
+    assert "needs the user" in records(renv)[-1]["reason"]
 
 
 def test_trust_screen_for_another_folder_stops_without_a_key(
@@ -1461,6 +1480,44 @@ def test_mcp_approval_for_a_server_enabled_before_the_stop_is_approved(
     assert ans["evidence"]["enabled_before"] == ["known"]
 
 
+@pytest.mark.parametrize(
+    "hook",
+    [
+        "echo '{}' > '{p}/.mcp.json'\n",
+        "rm -f '{p}/.mcp.json'\n",
+    ],
+)
+def test_mcp_approval_stops_when_mcp_json_changed_after_the_record(
+    renv: dict[str, str], proj: Path, hook: str
+) -> None:
+    mcp_files(renv, proj, ["known"])
+    prep(renv, proj)
+    Path(renv["STUB_DIR"], "exit-hook").write_text(hook.replace("{p}", str(proj)))
+    set_screens(renv, "start", mcp_screen("known"))
+    res = restart(renv, "model-co")
+    assert res.returncode == 5
+    assert "needs the user: MCP approval prompt in w1:p2" in res.stderr
+    assert ".mcp.json" in res.stderr
+    assert "send-keys" not in after_launch(renv)
+    assert answers(renv) == []
+
+
+def test_mcp_approval_stops_when_mcp_json_appeared_after_the_record(
+    renv: dict[str, str], proj: Path
+) -> None:
+    mcp_files(renv, proj, ["known"])
+    (proj / ".mcp.json").unlink()
+    prep(renv, proj)
+    hook = "echo '{\"mcpServers\":{}}' > '{p}/.mcp.json'\n"
+    Path(renv["STUB_DIR"], "exit-hook").write_text(hook.replace("{p}", str(proj)))
+    set_screens(renv, "start", mcp_screen("known"))
+    res = restart(renv, "model-co")
+    assert res.returncode == 5
+    assert ".mcp.json" in res.stderr
+    assert "send-keys" not in after_launch(renv)
+    assert answers(renv) == []
+
+
 @pytest.mark.parametrize("name", ["extra", "evil"])
 def test_mcp_approval_for_a_new_server_stops(
     renv: dict[str, str], proj: Path, name: str
@@ -1499,12 +1556,15 @@ def test_two_screens_in_a_row_are_each_answered_and_logged(
 ) -> None:
     mcp_files(renv, proj, ["known"])
     prep(renv, proj)
-    set_screens(renv, "start", trust_screen(proj), mcp_screen("known"))
+    resume = option_screen(
+        ["Resume this conversation?", ""], ["1. Resume", "2. Start a new conversation"]
+    )
+    set_screens(renv, "start", resume, mcp_screen("known"))
     res = restart(renv, "model-co")
     assert res.returncode == 0, res.stderr
-    assert answers(renv) == ["Yes, I trust this folder", "2. Use this MCP server"]
+    assert answers(renv) == ["1. Resume", "2. Use this MCP server"]
     assert [r["screen"] for r in rows(renv, "restart-screen")] == [
-        "trust prompt",
+        "resume prompt",
         "MCP approval prompt",
     ]
 
@@ -1598,7 +1658,45 @@ def test_flags_after_the_double_dash_of_an_agent_launch_line_are_passed_again(
     set_row(renv, "model-co", launch=launch)
     res = restart(renv, "model-co")
     assert res.returncode == 0, res.stderr
-    assert "--in-pane w1:p2 -- --add-dir /d1 --settings /s.json\n" in stub_log(renv)
+    assert "--in-pane w1:p2 -- --add-dir /d1 --settings /s.json --agent foo\n" in (
+        stub_log(renv)
+    )
+
+
+def test_brand_executive_keeps_its_agent_flag_after_the_double_dash(
+    renv: dict[str, str],
+) -> None:
+    add_agent(renv, "brand-executive", "w6:t1")
+    Path(renv["STUB_DIR"], "model.txt").write_text("claude-fable-1")
+    run(renv, "manifest")
+    launch = (
+        "env -C /home/lucas/me-os agent-launch executive brand --resume "
+        "d5fc7baf-5297-4b5a-a22a-bad523e82d9e --model fable --effort xhigh "
+        "-- --agent brand-studio"
+    )
+    set_row(renv, "brand-executive", model="fable", effort="xhigh", launch=launch)
+    res = restart(renv, "brand-executive", "--user-word", "restart it")
+    assert res.returncode == 0, res.stderr
+    assert (
+        "executive brand --harness claude --model fable --effort xhigh "
+        "--resume s-brand-executive --in-pane w6:p1 -- --agent brand-studio\n"
+    ) in stub_log(renv)
+
+
+def test_flags_agent_launch_builds_or_restart_adds_are_not_doubled(
+    renv: dict[str, str], proj: Path
+) -> None:
+    prep(renv, proj)
+    launch = (
+        "env -C /x agent-launch coordinator model --resume s-co --model sonnet "
+        "--effort medium -- --worktree old --session-dir /d --tools Read "
+        "--allowedTools Bash --add-dir /d1 --agent foo"
+    )
+    set_row(renv, "model-co", launch=launch)
+    res = restart(renv, "model-co")
+    assert res.returncode == 0, res.stderr
+    tail = after_launch(renv).splitlines()[0]
+    assert tail.endswith(" -- --tools Read --add-dir /d1 --agent foo"), tail
 
 
 # --- Pi sessions (item C3S, Pi addendum) ------------------------------------
@@ -1845,20 +1943,20 @@ def test_pi_restart_types_the_session_cwd_so_the_fork_prompt_cannot_come(
     assert f"--cwd {pi_cwd(renv).resolve()}" in stub_log(renv)
 
 
-def test_pi_trust_prompt_for_the_session_folder_is_approved_for_this_session(
+def test_pi_trust_prompt_is_never_answered_and_names_the_folder(
     renv: dict[str, str], proj: Path
 ) -> None:
     pi_session(renv, proj)
     pi_trust(renv, proj)
     set_screens(renv, "start", pi_trust_screen(proj))
     res = pi_restart(renv)
-    assert res.returncode == 0, res.stderr
-    assert answers(renv) == ["Trust (this session only)"]
-    assert pi_after_launch(renv).count(f"send-keys {PI_PANE} down") == 2
-    [ans] = rows(renv, "restart-screen")
-    assert ans["screen"] == "pi trust prompt"
-    assert ans["evidence"]["named_path"] == str(proj)
-    assert ans["evidence"]["ino"] == proj.stat().st_ino
+    assert res.returncode == 5
+    assert f"needs the user: pi trust prompt in {PI_PANE}" in res.stderr
+    assert f"folder {proj}" in res.stderr
+    assert "tab w4:t1" in res.stderr
+    assert "send-keys" not in pi_after_launch(renv)
+    assert answers(renv) == []
+    assert not rows(renv, "restart-screen")
 
 
 def test_pi_trust_prompt_for_another_folder_stops_without_a_key(
@@ -2194,16 +2292,15 @@ def trust_case(
     return pi_restart(renv)
 
 
-def test_pi_trust_is_answered_when_a_parent_entry_proves_it(
+def test_pi_trust_with_a_trusted_parent_entry_is_still_not_answered(
     renv: dict[str, str], proj: Path
 ) -> None:
     res = trust_case(renv, proj, entry=(proj.parent, True))
-    assert res.returncode == 0, res.stderr
-    assert answers(renv) == ["Trust (this session only)"]
+    assert res.returncode == 5
+    assert "send-keys" not in pi_after_launch(renv)
+    assert answers(renv) == []
     [rec] = rows(renv, "restart-record")
     assert rec["state"]["trust"] == "trusted"
-    [ans] = [r for r in rows(renv, "restart-screen")]
-    assert ans["evidence"]["trust"]["entry"] == str(proj.parent)
 
 
 def test_pi_trust_prompt_with_a_nearer_false_entry_stops(
@@ -2222,7 +2319,6 @@ def test_pi_trust_prompt_with_no_recorded_decision_stops(
 ) -> None:
     res = trust_case(renv, proj)
     assert res.returncode == 5
-    assert "unknown" in res.stderr
     assert "send-keys" not in pi_after_launch(renv)
     assert rows(renv, "restart-record")[0]["state"]["trust"] == "unknown"
 
