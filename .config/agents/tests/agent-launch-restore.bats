@@ -43,6 +43,7 @@ setup() {
 	export AGENT_LAUNCH_MCP_SOURCE="${T}/claude.json"
 	export AGENT_LAUNCH_PROC="${T}/proc"
 	export AGENT_LAUNCH_RESTORE_SETTLE=0
+	export AGENT_LAUNCH_TRUST_WATCH_S=0
 	export HERDR_SOCKET_PATH="${T}/nonexistent.sock"
 	export HERDR_ENV=1 HERDR_WORKSPACE_ID=wB HERDR_TAB_ID=wB:self
 	export CLAUDE_CODE_SESSION_ID=id-me
@@ -75,6 +76,35 @@ _make_stubs() {
 				'{result: {($k): map(select(.tab_id as $t | ($c | split("\n") | any(. == $t)) | not))}}' \
 				"${D}/$1-$2.lines"
 		}
+		_trust_screen() {
+			if [ ! -f "${D}/trust-folder" ] || [ -f "${D}/trust-done" ]; then
+				echo '{"result":{"type":"ok"}}'
+				return 0
+			fi
+			printf 'Accessing workspace:\n\n%s\n\nQuick safety check: Is this a project you created or one you trust?\n\n' "$(cat "${D}/trust-folder")"
+			if [ "$(cat "${D}/trust-sel" 2> /dev/null || echo 0)" = 0 ]; then
+				printf ' \xe2\x9d\xaf 1. No, exit\n   2. Yes, I trust this folder\n'
+			else
+				printf '   1. No, exit\n \xe2\x9d\xaf 2. Yes, I trust this folder\n'
+			fi
+			printf '\nEnter to confirm\n'
+		}
+		_trust_key() {
+			[ -f "${D}/trust-folder" ] || return 0
+			case "$1" in
+				down) echo 1 > "${D}/trust-sel" ;;
+				enter)
+					if [ "$(cat "${D}/trust-sel" 2> /dev/null || echo 0)" = 1 ]; then
+						echo 'Yes, I trust this folder' >> "${D}/answers.txt"
+					else
+						echo 'No, exit' >> "${D}/answers.txt"
+					fi
+					touch "${D}/trust-done"
+					;;
+				*) ;;
+			esac
+			echo '{"result":{"type":"ok"}}'
+		}
 		case "$1 $2" in
 			"workspace list") cat "${D}/workspaces.json" ;;
 			"tab list") _list tabs "$(_flag --workspace "$@")" ;;
@@ -93,6 +123,8 @@ _make_stubs() {
 				fi
 				printf '{"result":{"tab":{"tab_id":"%s:n-%s"},"root_pane":{"pane_id":"%s:p-%s"}}}\n' "$w" "$l" "$w" "$l"
 				;;
+			"pane read") _trust_screen ;;
+			"pane send-keys") _trust_key "$4" ;;
 			*) echo '{"result":{"type":"ok"}}' ;;
 		esac
 	EOF
@@ -778,4 +810,83 @@ _cos_row() {
 	_restore --execute
 	[[ "${output}" == *"--name chief-of-staff --model claude-opus-5-5 --append-system-prompt-file ${T}/amend/chief-of-staff.md --system-prompt-snapshot off"* ]]
 	_not_has 'id-cos'
+}
+
+# --- trust ruling (trust-recorded-path-ruling-2026-12-02) -------------------------
+# A resumed Claude session answers its trust prompt as trusted only when the
+# folder the prompt names equals the cwd recorded at shutdown and the launch cwd.
+
+_trust_setup() {
+	# _trust_setup RECORDED_CWD PROMPT_FOLDER
+	mkdir -p "${H}/.claude/projects/-x"
+	if [ -n "$1" ]; then
+		printf '{"type":"user","cwd":"/old"}\n{"type":"user","cwd":"%s"}\n' "$1" > "${H}/.claude/projects/-x/id-r.jsonl"
+	else
+		printf '{"type":"user"}\n' > "${H}/.claude/projects/-x/id-r.jsonl"
+	fi
+	printf '%s\n' "$2" > "${STUB_DIR}/trust-folder"
+	export AGENT_LAUNCH_TRUST_WATCH_S=3
+}
+
+_resume_in_pane() {
+	run "${AL}" coordinator alpha-new --resume id-r --cwd "$1" --in-pane wA:t9-p --model sonnet --effort medium "${@:2}"
+}
+
+@test "trust: a prompt for the recorded folder is answered Yes" {
+	_tab wA wA:t9 alpha-new-co shell
+	_trust_setup "${P}/a" "${P}/a"
+	_resume_in_pane "${P}/a"
+	[ "$status" -eq 0 ]
+	[ "$(cat "${STUB_DIR}/answers.txt")" = 'Yes, I trust this folder' ]
+	[ "$(grep -c '^herdr pane send-keys wA:t9-p down' "${STUB_LOG}")" -eq 1 ]
+	[ "$(grep -c '^herdr pane send-keys wA:t9-p enter' "${STUB_LOG}")" -eq 1 ]
+}
+
+@test "trust: the home folder is answered when it is the recorded one" {
+	_tab wA wA:t9 alpha-new-co shell
+	_trust_setup "${H}" "${H}"
+	_resume_in_pane "${H}"
+	[ "$status" -eq 0 ]
+	[ "$(cat "${STUB_DIR}/answers.txt")" = 'Yes, I trust this folder' ]
+}
+
+@test "trust: a launch cwd that differs from the recorded one answers nothing" {
+	_tab wA wA:t9 alpha-new-co shell
+	_trust_setup "${P}/a" "${P}/b"
+	_resume_in_pane "${P}/b"
+	[ "$status" -ne 0 ]
+	[[ "$output" == *"needs the user: trust prompt in wA:t9-p (folder ${P}/b)"* ]]
+	_not_has 'send-keys'
+}
+
+@test "trust: a prompt for another folder than the recorded one answers nothing" {
+	_tab wA wA:t9 alpha-new-co shell
+	_trust_setup "${P}/a" "${P}/b"
+	_resume_in_pane "${P}/a"
+	[ "$status" -ne 0 ]
+	[[ "$output" == *'needs the user: trust prompt in wA:t9-p'* ]]
+	_not_has 'send-keys'
+}
+
+@test "trust: no recorded cwd answers nothing" {
+	_tab wA wA:t9 alpha-new-co shell
+	_trust_setup "" "${P}/a"
+	_resume_in_pane "${P}/a"
+	[ "$status" -ne 0 ]
+	[[ "$output" == *'needs the user: trust prompt in wA:t9-p'* ]]
+	_not_has 'send-keys'
+}
+
+@test "trust: a dry run reads no pane and sends no key" {
+	_tab wA wA:t9 alpha-new-co shell
+	_trust_setup "${P}/a" "${P}/a"
+	_resume_in_pane "${P}/a" --dry-run
+	[ "$status" -eq 0 ]
+	_not_has 'pane read|send-keys|pane run'
+}
+
+@test "trust: --help states the rule and cites the ruling" {
+	run "${AL}" --help
+	[ "$status" -eq 0 ]
+	[[ "$output" == *'trust-recorded-path-ruling-2026-12-02'* ]]
 }

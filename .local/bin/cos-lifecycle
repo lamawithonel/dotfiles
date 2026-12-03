@@ -51,8 +51,11 @@ Gates:
     that record proves the answer, re-reads until the highlight is on the
     wanted option, then presses enter, and logs the screen, the option,
     and the evidence in lifecycle.jsonl:
-      trust prompt          Never answered: the answer is the user's
-                            (exit 5, naming the tab and the folder);
+      trust prompt          "Yes, I trust this folder", only when the folder
+                            it names equals the recorded session cwd
+                            (realpath, same inode; the home folder is no
+                            exception), else exit 5 naming the tab and the
+                            folder (trust-recorded-path-ruling-2026-12-02);
       worktree exit prompt  Keep (never Remove), only for a recorded
                             worktree at the recorded path;
       resume prompt         Resume;
@@ -90,9 +93,12 @@ Gates:
     file and the same cwd, name, provider, model, and thinking must show,
     with no blocked project server; a changed MCP, think, pi-rules, or
     sandbox count is only logged (restart-footer-warning).
-    Pi screens: "Trust project folder?" is never answered, whatever the
-    record shows: exit 5, naming the tab and the folder, no key (the
-    trust answer is the user's).  "Allow project MCP server" is
+    Pi screens: "Trust project folder?" is answered "Trust (this session
+    only)" under the same rule as Claude's trust prompt (the folder equals
+    the recorded session cwd; trust-recorded-path-ruling-2026-12-02), never
+    after a --no-approve launch or the "not trusted" notice; any other
+    folder or no recorded cwd exits 5, naming the tab and the folder, no
+    key.  "Allow project MCP server" is
     answered Allow only for a server in mcp-project-approvals.json before
     the stop AND when .pi/mcp.json and .mcp.json still hash as recorded.
     The fork prompt, a missing session cwd, the resume picker, "Press any
@@ -1495,13 +1501,39 @@ def trust_stop(
     kind: str = "trust prompt",
     pattern: re.Pattern[str] = TRUST_PATH,
 ) -> NeedsUser:
-    """The stop for a trust prompt (Claude Code or Pi): its answer is the user's."""
+    """The stop for a trust prompt (Claude Code or Pi) the record does not prove."""
     found = pattern.search(body)
     folder = found.group(1).strip() if found else "unknown"
     agent = live_agent(pane)
     tab = str(agent["tab_id"]) if agent and agent.get("tab_id") else "unknown"
     why = f"tab {tab}, folder {folder} -- the trust answer is the user's"
     return needs_user(kind, pane, why)
+
+
+def trust_evidence(pane: str, screen: Screen, rec: Recorded | None) -> dict[str, Any]:
+    """Prove a trust prompt from the record, or stop for the user.
+
+    Rule (trust-recorded-path-ruling-2026-12-02): the folder the prompt names
+    must equal the session cwd recorded before the stop (realpath, and the same
+    inode, so a recreated folder stops).  The home folder is no exception.
+    """
+    pi = screen.kind == "pi trust prompt"
+    pattern = PI_TRUST_PATH if pi else TRUST_PATH
+    found = pattern.search(screen.body)
+    if found is None or rec is None or rec.realpath is None or rec.trust == "untrusted":
+        raise trust_stop(pane, screen.body, screen.kind, pattern)
+    facts = folder_facts(os.path.expanduser(found.group(1).strip()))
+    if (
+        facts is None
+        or facts["realpath"] != rec.realpath
+        or (rec.ino is not None and facts["ino"] != rec.ino)
+    ):
+        raise trust_stop(pane, screen.body, screen.kind, pattern)
+    return {
+        "recorded_realpath": rec.realpath,
+        "rule": "the prompt's folder is the recorded session cwd",
+        "ruling": "trust-recorded-path-ruling-2026-12-02",
+    }
 
 
 def worktree_evidence(
@@ -1585,6 +1617,10 @@ def check_screen(
     """The option key to select and the evidence that proves it, or NeedsUser."""
     pi_name = PI_MCP_NAME.search(screen.body)
     match screen.kind:
+        case "trust prompt":
+            return "yes", trust_evidence(pane, screen, rec)
+        case "pi trust prompt":
+            return "session", trust_evidence(pane, screen, rec)
         case "worktree exit prompt":
             return "keep", worktree_evidence(pane, screen, rec, options)
         case "resume prompt":
@@ -1611,10 +1647,6 @@ def answer_screen(
     Raises NeedsUser (and sends no key) for an unknown screen, a screen whose
     text does not parse, and a screen that recorded state does not prove.
     """
-    if screen.kind == "trust prompt":
-        raise trust_stop(pane, screen.body)
-    if screen.kind == "pi trust prompt":
-        raise trust_stop(pane, screen.body, screen.kind, PI_TRUST_PATH)
     if screen.spec is None:
         raise needs_user(screen.kind, pane)
     options = parse_options(screen.body, screen.spec)

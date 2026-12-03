@@ -1257,29 +1257,33 @@ def rows(env: dict[str, str], action: str) -> list[dict]:
 
 
 @pytest.mark.parametrize("home", [False, True])
-def test_trust_screen_is_never_answered_even_for_the_recorded_folder(
+def test_trust_screen_for_the_recorded_folder_is_answered_yes(
     renv: dict[str, str], proj: Path, home: bool
 ) -> None:
-    prep(renv, proj)
-    set_screens(renv, "start", trust_screen(proj, home=home))
+    """Ruling trust-recorded-path-ruling-2026-12-02: a match is trusted."""
+    folder = Path("/home/lucas") if home else proj
+    prep(renv, folder)
+    set_screens(renv, "start", trust_screen(folder, home=home))
     res = restart(renv, "model-co")
-    assert res.returncode == 5
-    assert "needs the user: trust prompt in w1:p2" in res.stderr
-    assert "send-keys" not in after_launch(renv)
-    assert answers(renv) == []
-    assert not rows(renv, "restart-screen")
-    assert records(renv)[-1]["exit_code"] == 5
+    assert res.returncode == 0, res.stderr
+    assert answers(renv) == ["Yes, I trust this folder"]
+    assert after_launch(renv).count("send-keys w1:p2 down") == 1
+    [ans] = rows(renv, "restart-screen")
+    assert ans["screen"] == "trust prompt"
+    assert ans["evidence"]["recorded_realpath"] == str(folder.resolve())
 
 
 def test_trust_stop_names_the_tab_and_the_folder(
     renv: dict[str, str], proj: Path
 ) -> None:
+    other = proj.parent / "other"
+    other.mkdir()
     prep(renv, proj)
-    set_screens(renv, "start", trust_screen(proj))
+    set_screens(renv, "start", trust_screen(other))
     res = restart(renv, "model-co")
     assert res.returncode == 5
     assert "tab w1:t2" in res.stderr
-    assert f"folder {proj}" in res.stderr
+    assert f"folder {other}" in res.stderr
     assert "the trust answer is the user's" in res.stderr
     assert "needs the user" in records(renv)[-1]["reason"]
 
@@ -1943,16 +1947,41 @@ def test_pi_restart_types_the_session_cwd_so_the_fork_prompt_cannot_come(
     assert f"--cwd {pi_cwd(renv).resolve()}" in stub_log(renv)
 
 
-def test_pi_trust_prompt_is_never_answered_and_names_the_folder(
+def test_pi_trust_prompt_for_the_recorded_folder_is_answered_session_only(
     renv: dict[str, str], proj: Path
 ) -> None:
     pi_session(renv, proj)
     pi_trust(renv, proj)
     set_screens(renv, "start", pi_trust_screen(proj))
     res = pi_restart(renv)
+    assert res.returncode == 0, res.stderr
+    assert answers(renv) == ["Trust (this session only)"]
+    assert pi_after_launch(renv).count(f"send-keys {PI_PANE} down") == 2
+    [ans] = rows(renv, "restart-screen")
+    assert ans["screen"] == "pi trust prompt"
+
+
+def test_pi_trust_prompt_for_the_home_folder_is_answered(
+    renv: dict[str, str],
+) -> None:
+    pi_session(renv, Path("/home/lucas"))
+    set_screens(renv, "start", pi_trust_screen("/home/lucas"))
+    res = pi_restart(renv)
+    assert res.returncode == 0, res.stderr
+    assert answers(renv) == ["Trust (this session only)"]
+
+
+def test_pi_trust_prompt_names_the_folder_when_it_stops(
+    renv: dict[str, str], proj: Path
+) -> None:
+    other = proj.parent / "other"
+    other.mkdir()
+    pi_session(renv, proj)
+    set_screens(renv, "start", pi_trust_screen(other))
+    res = pi_restart(renv)
     assert res.returncode == 5
     assert f"needs the user: pi trust prompt in {PI_PANE}" in res.stderr
-    assert f"folder {proj}" in res.stderr
+    assert f"folder {other}" in res.stderr
     assert "tab w4:t1" in res.stderr
     assert "send-keys" not in pi_after_launch(renv)
     assert answers(renv) == []
@@ -2292,13 +2321,12 @@ def trust_case(
     return pi_restart(renv)
 
 
-def test_pi_trust_with_a_trusted_parent_entry_is_still_not_answered(
+def test_pi_trust_with_a_trusted_parent_entry_is_answered(
     renv: dict[str, str], proj: Path
 ) -> None:
     res = trust_case(renv, proj, entry=(proj.parent, True))
-    assert res.returncode == 5
-    assert "send-keys" not in pi_after_launch(renv)
-    assert answers(renv) == []
+    assert res.returncode == 0, res.stderr
+    assert answers(renv) == ["Trust (this session only)"]
     [rec] = rows(renv, "restart-record")
     assert rec["state"]["trust"] == "trusted"
 
@@ -2314,13 +2342,24 @@ def test_pi_trust_prompt_with_a_nearer_false_entry_stops(
     assert answers(renv) == []
 
 
-def test_pi_trust_prompt_with_no_recorded_decision_stops(
+def test_pi_trust_prompt_with_no_trust_json_entry_is_answered_on_a_path_match(
     renv: dict[str, str], proj: Path
 ) -> None:
     res = trust_case(renv, proj)
-    assert res.returncode == 5
-    assert "send-keys" not in pi_after_launch(renv)
+    assert res.returncode == 0, res.stderr
     assert rows(renv, "restart-record")[0]["state"]["trust"] == "unknown"
+
+
+def test_pi_trust_prompt_with_a_gone_session_cwd_refuses_before_any_key(
+    renv: dict[str, str], proj: Path
+) -> None:
+    pi_session(renv, Path("/nonexistent/recorded"))
+    set_screens(renv, "start", pi_trust_screen(proj))
+    res = pi_restart(renv)
+    assert res.returncode == 3
+    assert "the session cwd of pi-executive is gone" in res.stderr
+    assert answers(renv) == []
+    assert "send-keys" not in stub_log(renv)
 
 
 def test_pi_trust_prompt_after_a_no_approve_launch_stops(

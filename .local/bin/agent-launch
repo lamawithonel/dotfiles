@@ -23,6 +23,11 @@
 #   AGENT_LAUNCH_PROC       restore: where meminfo and vmstat live (default: /proc)
 #   AGENT_LAUNCH_RESTORE_SETTLE
 #                           restore: seconds between batches (default: 60)
+#   AGENT_LAUNCH_CLAUDE_PROJECTS
+#                           Claude session records (default: ~/.claude/projects)
+#   AGENT_LAUNCH_TRUST_WATCH_S
+#                           seconds to watch a resumed pane for the trust prompt
+#                           (default: 20; 0 turns the watch off)
 #   HERDR_SOCKET_PATH       restore: Herdr socket for tab.move
 #   CLAUDE_CODE_SESSION_ID  restore: the operator's own session, which it skips
 #   XDG_CACHE_HOME          paper cache base (default: ~/.cache); papers go to
@@ -37,6 +42,15 @@
 #      consultant tab name is taken
 #   6  restore: the memory gate stopped the run
 #   7  restore: a session was skipped or failed (a mismatch, an agent in its tab)
+#   8  a resumed Claude session shows a trust prompt that the recorded path does
+#      not prove: nothing was answered, the user decides
+#
+# Trust rule (trust-recorded-path-ruling-2026-12-02): a Claude `--resume` in a
+# Herdr pane answers the "Do you trust this folder" prompt with "Yes, I trust
+# this folder" only when the folder it names equals the cwd recorded for the
+# session at shutdown (the last "cwd" in ~/.claude/projects/*/ID.jsonl) and the
+# launch cwd (--cwd, else the caller's cwd).  The home folder is no exception.
+# Any other folder, a missing record, or a mismatch answers nothing.
 #
 # Design: delegation-revamp design.md, sections 3.1, 4.1, 5, 6, and 13.
 
@@ -60,6 +74,9 @@ readonly EX_USAGE=2
 readonly EX_NOMUX=3
 readonly EX_INPUT=4
 readonly EX_START=5
+readonly EX_NEEDS_USER=8
+readonly CLAUDE_PROJECTS="${AGENT_LAUNCH_CLAUDE_PROJECTS:-${HOME}/.claude/projects}"
+readonly TRUST_WATCH_S="${AGENT_LAUNCH_TRUST_WATCH_S:-20}"
 
 readonly CLASSES=(executive coordinator consultant standalone)
 readonly EFFORTS=(off minimal low medium high xhigh max)
@@ -209,8 +226,17 @@ _usage() {
 		                         is not the one the class and domain give (a numbered
 		                         consultant).
 		  --dry-run              Print the level and the exact command.  Start nothing.
+		                         (A dry run reads no pane and sends no key.)
 		  -h, --help             Show this text.
 		  --                     Send every later argument to the harness CLI untouched.
+
+		Trust rule (trust-recorded-path-ruling-2026-12-02):
+		  A Claude --resume in a Herdr pane watches the pane for the trust prompt.
+		  It answers "Yes, I trust this folder" only when the folder the prompt names
+		  equals the cwd recorded at shutdown (last "cwd" in ~/.claude/projects/*/ID.jsonl)
+		  and the launch cwd (--cwd, else the caller's cwd).  The home folder is no
+		  exception.  Any other folder, no recorded cwd, or a mismatch answers nothing,
+		  prints "needs the user: trust prompt in PANE (folder F)", and exits 8.
 
 		Consultant model rule (extends design section 5):
 		  With --creator executive|coordinator|standalone, the consultant gets one band
@@ -898,7 +924,9 @@ _start_herdr() {
 		--label "${_tab}" --no-focus)" || _die 'herdr tab create failed' "${EX_START}"
 	_pane="$(jq -er '.result.root_pane.pane_id' <<< "${_out}")" \
 		|| _die 'herdr tab create printed no pane id' "${EX_START}"
+	_trust_prepare
 	herdr pane run "${_pane}" "${_typed}" > /dev/null || _die 'herdr pane run failed' "${EX_START}"
+	_trust_watch "${_pane}"
 }
 
 _start_tmux() {
@@ -914,7 +942,9 @@ _start_tmux() {
 # names stay as the manifest records them.  No relabel and no exec.
 _start_in_pane() {
 	if [ "${_level}" = herdr ]; then
+		_trust_prepare
 		herdr pane run "${_in_pane}" "${_typed}" > /dev/null || _die 'herdr pane run failed' "${EX_START}"
+		_trust_watch "${_in_pane}"
 	else
 		tmux send-keys -t "${_in_pane}" -l -- "${_typed}" || _die 'tmux send-keys failed' "${EX_START}"
 		tmux send-keys -t "${_in_pane}" Enter || _die 'tmux send-keys failed' "${EX_START}"
@@ -947,6 +977,96 @@ _launch() {
 	fi
 	if [ "${_level}" = herdr ]; then _start_herdr; else _start_tmux; fi
 	echo "started: ${_session}"
+}
+
+# --- trust ruling: trust-recorded-path-ruling-2026-12-02 ------------------------
+# The cwd recorded for a Claude session at shutdown: the last "cwd" value in its
+# session record.  Prints nothing when there is none.
+_recorded_cwd() {
+	local _f _line
+	for _f in "${CLAUDE_PROJECTS}"/*/"${_resume}.jsonl"; do
+		[ -f "${_f}" ] || continue
+		_line="$(grep -h '"cwd"' -- "${_f}" | tail -n 1)" || true
+		[ -z "${_line}" ] || jq -r '.cwd // empty' <<< "${_line}" 2> /dev/null || true
+		return 0
+	done
+}
+
+_trust_ok=0
+_trust_recorded=''
+
+# Before the launch: the recorded cwd must exist and equal the launch cwd.
+_trust_prepare() {
+	local _rec _real_rec _real_launch
+	_trust_ok=0
+	[ "${_harness}" = claude ] && [ -n "${_resume}" ] && [ "${TRUST_WATCH_S}" -gt 0 ] || return 0
+	_rec="$(_recorded_cwd)"
+	_trust_recorded="${_rec}"
+	[ -n "${_rec}" ] || return 0
+	_real_rec="$(realpath -e -- "${_rec}" 2> /dev/null)" || return 0
+	_real_launch="$(realpath -e -- "${_cwd:-${PWD}}" 2> /dev/null)" || return 0
+	[ "${_real_rec}" = "${_real_launch}" ] && _trust_ok=1
+	return 0
+}
+
+# The folder a trust prompt on screen names (empty when none).
+_trust_folder() {
+	awk '/Accessing workspace:/ { f = 1; next } f && NF { sub(/^[ \t]+/, ""); sub(/[ \t]+$/, ""); print; exit }' <<< "$1"
+}
+
+# The 1-based option number that carries the highlight mark (empty when none).
+_trust_marked() {
+	grep -E 'No, exit|Yes, I trust this folder' <<< "$1" \
+		| awk '/❯/ { print NR; exit }'
+}
+
+# After the launch: watch PANE for the trust prompt, for TRUST_WATCH_S seconds.
+_trust_watch() {
+	local _pane="$1" _i _text _folder _real
+	[ "${_harness}" = claude ] && [ -n "${_resume}" ] && [ "${TRUST_WATCH_S}" -gt 0 ] || return 0
+	[ "${_level}" = herdr ] || return 0
+	for ((_i = 0; _i < TRUST_WATCH_S; _i++)); do
+		_text="$(herdr pane read "${_pane}" --lines 60 2> /dev/null)" || _text=''
+		_folder="$(_trust_folder "${_text}")"
+		if [ -n "${_folder}" ]; then
+			_folder="${_folder/#\~/${HOME}}"
+			_real="$(realpath -e -- "${_folder}" 2> /dev/null)" || _real="${_folder}"
+			if [ "${_trust_ok}" = 1 ] && [ "${_real}" = "$(realpath -e -- "${_trust_recorded}")" ]; then
+				_trust_answer "${_pane}" "${_folder}"
+				return 0
+			fi
+			echo "needs the user: trust prompt in ${_pane} (folder ${_folder})" >&2
+			exit "${EX_NEEDS_USER}"
+		fi
+		sleep 1
+	done
+	return 0
+}
+
+# Move the highlight to "Yes, I trust this folder", re-read to confirm, press Enter.
+_trust_answer() {
+	local _pane="$1" _folder="$2" _i _text _mark
+	for ((_i = 0; _i < 5; _i++)); do
+		_text="$(herdr pane read "${_pane}" --lines 60)" || _die 'herdr pane read failed' "${EX_START}"
+		_mark="$(_trust_marked "${_text}")"
+		if [ "${_mark}" = 2 ]; then
+			herdr pane send-keys "${_pane}" enter > /dev/null || _die 'herdr pane send-keys failed' "${EX_START}"
+			_trust_log "${_pane}" "${_folder}"
+			echo "trusted: ${_folder} in pane ${_pane} (recorded path matches)"
+			return 0
+		fi
+		herdr pane send-keys "${_pane}" down > /dev/null || _die 'herdr pane send-keys failed' "${EX_START}"
+		sleep 1
+	done
+	echo "needs the user: trust prompt in ${_pane} (folder ${_folder})" >&2
+	exit "${EX_NEEDS_USER}"
+}
+
+_trust_log() {
+	local _dir="${XDG_STATE_HOME}/agents/agent-launch"
+	(umask 077 && mkdir -p "${_dir}")
+	printf '%s trust-answered session=%s pane=%s folder=%s rule=recorded-path-match ruling=trust-recorded-path-ruling-2026-12-02\n' \
+		"$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${_resume}" "$1" "$2" >> "${_dir}/trust.log"
 }
 
 # --- completions ----------------------------------------------------------------
