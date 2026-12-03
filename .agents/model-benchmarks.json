@@ -86,13 +86,13 @@
       },
       "herdr": "env",
       "pi_models_store": {
-        "checked_at": "2026-11-29T06:40:35Z",
-        "count": 287
+        "checked_at": "2026-12-02T03:52:04Z",
+        "count": 276
       },
-      "probed_at": "2026-11-29T17:00:09Z",
+      "probed_at": "2026-12-02T23:00:09Z",
       "probed_with": {
-        "claude": "2.1.332 (Claude Code)",
-        "pi": "1.6.0"
+        "claude": "2.1.333 (Claude Code)",
+        "pi": "1.7.0"
       },
       "roster": {
         "anthropic/claude-fable-5-1[1m]": {
@@ -172,8 +172,8 @@
             "max"
           ],
           "price": {
-            "input": 0.1,
-            "output": 0.9
+            "input": 0.15,
+            "output": 0.6
           },
           "rosters": [
             "pi-zdr",
@@ -193,8 +193,8 @@
             "max"
           ],
           "price": {
-            "input": 0.075,
-            "output": 0.3
+            "input": 0.15,
+            "output": 0.6
           },
           "rosters": [
             "pi-zdr",
@@ -248,6 +248,27 @@
             "pi-enabled"
           ]
         },
+        "google/gemini-4-argon": {
+          "context_window": 1048576,
+          "enabled": false,
+          "harness": "pi",
+          "model_param": null,
+          "model_ref": "openrouter/google/gemini-4-argon",
+          "note": "not in enabledModels",
+          "pi_levels": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "price": {
+            "input": 2,
+            "output": 10
+          },
+          "rosters": [
+            "pi-zdr",
+            "pi-enabled"
+          ]
+        },
         "google/gemini-4-carbon": {
           "context_window": 1048576,
           "enabled": true,
@@ -260,8 +281,8 @@
             "high"
           ],
           "price": {
-            "input": 2,
-            "output": 10
+            "input": 4,
+            "output": 20
           },
           "rosters": [
             "pi-zdr",
@@ -311,7 +332,7 @@
           ]
         },
         "google/gemma-4-26b-a4b-it": {
-          "context_window": 256000,
+          "context_window": 262144,
           "enabled": true,
           "harness": "pi",
           "model_param": null,
@@ -324,8 +345,8 @@
             "high"
           ],
           "price": {
-            "input": 0.1,
-            "output": 0.3
+            "input": 0.13,
+            "output": 0.4
           },
           "rosters": [
             "pi-zdr",
@@ -439,6 +460,28 @@
             "pi-enabled"
           ]
         },
+        "meta/muse-spark-open": {
+          "context_window": 1048576,
+          "enabled": false,
+          "harness": "pi",
+          "model_param": null,
+          "model_ref": "openrouter/meta/muse-spark-open",
+          "note": "not in enabledModels",
+          "pi_levels": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "price": {
+            "input": 1.25,
+            "output": 4.25
+          },
+          "rosters": [
+            "pi-zdr",
+            "pi-enabled"
+          ]
+        },
         "minimax/minimax-m3": {
           "context_window": 1048576,
           "enabled": true,
@@ -455,6 +498,29 @@
           "price": {
             "input": 0.3,
             "output": 1.2
+          },
+          "rosters": [
+            "pi-zdr",
+            "pi-enabled"
+          ]
+        },
+        "minimax/minimax-m3.1-flash": {
+          "context_window": 1048576,
+          "enabled": false,
+          "harness": "pi",
+          "model_param": null,
+          "model_ref": "openrouter/minimax/minimax-m3.1-flash",
+          "note": "not in enabledModels",
+          "pi_levels": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "price": {
+            "input": 0.15,
+            "output": 0.6
           },
           "rosters": [
             "pi-zdr",
@@ -519,8 +585,8 @@
             "max"
           ],
           "price": {
-            "input": 4,
-            "output": 20
+            "input": 5,
+            "output": 30
           },
           "rosters": [
             "pi-zdr",
@@ -552,10 +618,11 @@
         },
         "openai/gpt-6.2-astra": {
           "context_window": 1050000,
-          "enabled": true,
+          "enabled": false,
           "harness": "pi",
           "model_param": null,
           "model_ref": "openrouter/openai/gpt-6.2-astra",
+          "note": "not in enabledModels",
           "pi_levels": [
             "low",
             "medium",
@@ -566,6 +633,29 @@
           "price": {
             "input": 8,
             "output": 40
+          },
+          "rosters": [
+            "pi-zdr",
+            "pi-enabled"
+          ]
+        },
+        "openai/gpt-6.2-sol": {
+          "context_window": 1050000,
+          "enabled": false,
+          "harness": "pi",
+          "model_param": null,
+          "model_ref": "openrouter/openai/gpt-6.2-sol",
+          "note": "not in enabledModels",
+          "pi_levels": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "price": {
+            "input": 2,
+            "output": 10
           },
           "rosters": [
             "pi-zdr",
@@ -631,8 +721,8 @@
             "max"
           ],
           "price": {
-            "input": 0.5,
-            "output": 3.5
+            "input": 0.7,
+            "output": 2.2
           },
           "rosters": [
             "pi-zdr",
@@ -651,8 +741,8 @@
             "max"
           ],
           "price": {
-            "input": 0.105,
-            "output": 0.34
+            "input": 0.15,
+            "output": 0.5
           },
           "rosters": [
             "pi-zdr",
@@ -661,10 +751,11 @@
         },
         "~openai/gpt-astra-latest": {
           "context_window": 1050000,
-          "enabled": true,
+          "enabled": false,
           "harness": "pi",
           "model_param": null,
           "model_ref": "openrouter/~openai/gpt-astra-latest",
+          "note": "not in enabledModels",
           "pi_levels": [
             "low",
             "medium",
@@ -675,6 +766,50 @@
           "price": {
             "input": 8,
             "output": 40
+          },
+          "rosters": [
+            "pi-zdr",
+            "pi-enabled"
+          ]
+        },
+        "~openai/gpt-sol-latest": {
+          "context_window": 1050000,
+          "enabled": false,
+          "harness": "pi",
+          "model_param": null,
+          "model_ref": "openrouter/~openai/gpt-sol-latest",
+          "note": "not in enabledModels",
+          "pi_levels": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "price": {
+            "input": 2,
+            "output": 10
+          },
+          "rosters": [
+            "pi-zdr",
+            "pi-enabled"
+          ]
+        },
+        "~z-ai/glm-latest": {
+          "context_window": 1048576,
+          "enabled": false,
+          "harness": "pi",
+          "model_param": null,
+          "model_ref": "openrouter/~z-ai/glm-latest",
+          "note": "not in enabledModels",
+          "pi_levels": [
+            "low",
+            "high",
+            "max"
+          ],
+          "price": {
+            "input": 0.7,
+            "output": 2.2
           },
           "rosters": [
             "pi-zdr",
@@ -792,27 +927,27 @@
       },
       "display_name": "Claude Fable 5.1 (Adaptive Reasoning, Max Effort, Default Fallback)",
       "last_seen": {
-        "aa_free": "2026-11-29",
+        "aa_free": "2026-12-02",
         "aa_omniscience": "2026-11-17",
-        "aa_page_3d": "2026-11-29",
-        "aa_page_cyber": "2026-11-29",
-        "aa_page_healthbench": "2026-11-29",
-        "aa_page_lcr": "2026-11-29",
-        "arena_chinese": "2026-11-29",
-        "arena_creative_writing": "2026-11-29",
-        "arena_european_mean": "2026-11-29",
-        "arena_french": "2026-11-29",
-        "arena_german": "2026-11-29",
-        "arena_japanese": "2026-11-29",
-        "arena_korean": "2026-11-29",
-        "arena_lang_mean": "2026-11-29",
-        "arena_polish": "2026-11-29",
-        "arena_russian": "2026-11-29",
-        "arena_spanish": "2026-11-29",
-        "arena_webdev": "2026-11-29",
-        "design_arena": "2026-11-29",
-        "openrouter": "2026-11-29",
-        "openrouter_zdr": "2026-11-29"
+        "aa_page_3d": "2026-12-02",
+        "aa_page_cyber": "2026-12-02",
+        "aa_page_healthbench": "2026-12-02",
+        "aa_page_lcr": "2026-12-02",
+        "arena_chinese": "2026-12-02",
+        "arena_creative_writing": "2026-12-02",
+        "arena_european_mean": "2026-12-02",
+        "arena_french": "2026-12-02",
+        "arena_german": "2026-12-02",
+        "arena_japanese": "2026-12-02",
+        "arena_korean": "2026-12-02",
+        "arena_lang_mean": "2026-12-02",
+        "arena_polish": "2026-12-02",
+        "arena_russian": "2026-12-02",
+        "arena_spanish": "2026-12-02",
+        "arena_webdev": "2026-12-02",
+        "design_arena": "2026-12-02",
+        "openrouter": "2026-12-02",
+        "openrouter_zdr": "2026-12-02"
       },
       "match": {
         "aa_slug": "claude-fable-5-1",
@@ -832,17 +967,17 @@
       "variants": {
         "high": {
           "aa_slug": "claude-fable-5-1-high",
-          "aai": 47.2,
+          "aai": 47.0,
           "aai_source": "aa_free",
           "band": "mythos",
           "confidence": "high",
           "domains": {
-            "business": 51.38,
-            "economics": 52.3,
-            "fin_acct": 49.6,
-            "health_med": 47.9,
-            "legal": 49.8,
-            "strat_ops": 53.8
+            "business": 51.5,
+            "economics": 52,
+            "fin_acct": 50,
+            "health_med": 48,
+            "legal": 50,
+            "strat_ops": 54
           },
           "index_cost_usd": 6617.89,
           "page": {
@@ -855,17 +990,17 @@
         },
         "low": {
           "aa_slug": "claude-fable-5-1-low",
-          "aai": 38.7,
+          "aai": 39.0,
           "aai_source": "aa_free",
           "band": "mythos",
           "confidence": "high",
           "domains": {
-            "business": 48.4,
-            "economics": 48.1,
-            "fin_acct": 47.7,
-            "health_med": 44.1,
-            "legal": 46.7,
-            "strat_ops": 51.1
+            "business": 48.5,
+            "economics": 48,
+            "fin_acct": 48,
+            "health_med": 44,
+            "legal": 47,
+            "strat_ops": 51
           },
           "index_cost_usd": 3885.94,
           "page": {
@@ -878,16 +1013,16 @@
         },
         "max": {
           "aa_slug": "claude-fable-5-1",
-          "aai": 49.3,
+          "aai": 49.0,
           "aai_source": "aa_free",
           "band": "mythos",
           "confidence": "high",
           "domains": {
-            "business": 55.9,
-            "economics": 57.3,
-            "fin_acct": 53.8,
-            "health_med": 51.2,
-            "legal": 54.5,
+            "business": 55.75,
+            "economics": 57,
+            "fin_acct": 54,
+            "health_med": 51,
+            "legal": 54,
             "strat_ops": 58.0
           },
           "index_cost_usd": 13326.78,
@@ -903,17 +1038,17 @@
         },
         "medium": {
           "aa_slug": "claude-fable-5-1-medium",
-          "aai": 43.2,
+          "aai": 43.0,
           "aai_source": "aa_free",
           "band": "mythos",
           "confidence": "high",
           "domains": {
-            "business": 49.4,
-            "economics": 49.7,
-            "fin_acct": 47.5,
-            "health_med": 45.3,
-            "legal": 48.1,
-            "strat_ops": 52.3
+            "business": 49.25,
+            "economics": 50,
+            "fin_acct": 47,
+            "health_med": 45,
+            "legal": 48,
+            "strat_ops": 52
           },
           "index_cost_usd": 4896.58,
           "page": {
@@ -931,12 +1066,12 @@
           "band": "mythos",
           "confidence": "high",
           "domains": {
-            "business": 54.98,
-            "economics": 56.3,
-            "fin_acct": 53.5,
-            "health_med": 50.5,
-            "legal": 53.7,
-            "strat_ops": 56.4
+            "business": 55.0,
+            "economics": 56,
+            "fin_acct": 54,
+            "health_med": 51,
+            "legal": 54,
+            "strat_ops": 56
           },
           "index_cost_usd": 10096.62,
           "page": {
@@ -949,7 +1084,7 @@
         }
       },
       "vendor": "anthropic",
-      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
       "zdr_verified": false
     },
     "anthropic/claude-fable-5-2[1m]": {
@@ -1017,20 +1152,20 @@
       },
       "display_name": "Claude Fable 5.2",
       "last_seen": {
-        "aa_free": "2026-11-29",
-        "aa_omniscience": "2026-11-29",
-        "aa_page_3d": "2026-11-29",
-        "aa_page_healthbench": "2026-11-29",
-        "aa_page_lcr": "2026-11-29",
-        "arena_chinese": "2026-11-29",
-        "arena_creative_writing": "2026-11-29",
-        "arena_french": "2026-11-29",
-        "arena_russian": "2026-11-29",
-        "arena_spanish": "2026-11-29",
-        "arena_webdev": "2026-11-29",
-        "design_arena": "2026-11-29",
-        "openrouter": "2026-11-29",
-        "openrouter_zdr": "2026-11-29"
+        "aa_free": "2026-12-02",
+        "aa_omniscience": "2026-12-02",
+        "aa_page_3d": "2026-12-02",
+        "aa_page_healthbench": "2026-12-02",
+        "aa_page_lcr": "2026-12-02",
+        "arena_chinese": "2026-12-02",
+        "arena_creative_writing": "2026-12-02",
+        "arena_french": "2026-12-02",
+        "arena_russian": "2026-12-02",
+        "arena_spanish": "2026-12-02",
+        "arena_webdev": "2026-12-02",
+        "design_arena": "2026-12-02",
+        "openrouter": "2026-12-02",
+        "openrouter_zdr": "2026-12-02"
       },
       "match": {
         "aa_slug": "claude-fable-5-2",
@@ -1050,17 +1185,17 @@
       "variants": {
         "high": {
           "aa_slug": "claude-fable-5-2-high",
-          "aai": 61.9,
+          "aai": 62.0,
           "aai_source": "aa_free",
           "band": "mythos",
           "confidence": "high",
           "domains": {
-            "business": 62.38,
-            "economics": 62.7,
-            "fin_acct": 62.7,
+            "business": 62.5,
+            "economics": 63,
+            "fin_acct": 63,
             "health_med": null,
-            "legal": 60.3,
-            "strat_ops": 63.8
+            "legal": 60,
+            "strat_ops": 64
           },
           "index_cost_usd": 7105.77,
           "page": {
@@ -1072,17 +1207,17 @@
         },
         "low": {
           "aa_slug": "claude-fable-5-2-low",
-          "aai": 53.9,
+          "aai": 54.0,
           "aai_source": "aa_free",
           "band": "mythos",
           "confidence": "high",
           "domains": {
-            "business": 58.75,
-            "economics": 58.4,
-            "fin_acct": 58.3,
+            "business": 58.5,
+            "economics": 58,
+            "fin_acct": 58,
             "health_med": null,
-            "legal": 57.1,
-            "strat_ops": 61.2
+            "legal": 57,
+            "strat_ops": 61
           },
           "index_cost_usd": 2861.78,
           "page": {
@@ -1094,17 +1229,17 @@
         },
         "max": {
           "aa_slug": "claude-fable-5-2",
-          "aai": 64.8,
+          "aai": 65.0,
           "aai_source": "aa_free",
           "band": "mythos",
           "confidence": "high",
           "domains": {
-            "business": 65.47,
-            "economics": 66.5,
-            "fin_acct": 64.7,
-            "health_med": 65.4,
-            "legal": 63.3,
-            "strat_ops": 67.4
+            "business": 65.5,
+            "economics": 67,
+            "fin_acct": 65,
+            "health_med": 65,
+            "legal": 63,
+            "strat_ops": 67
           },
           "index_cost_usd": 22191.42,
           "page": {
@@ -1118,16 +1253,16 @@
         },
         "medium": {
           "aa_slug": "claude-fable-5-2-medium",
-          "aai": 56.3,
+          "aai": 56.0,
           "aai_source": "aa_free",
           "band": "mythos",
           "confidence": "high",
           "domains": {
-            "business": 60.12,
-            "economics": 60.2,
-            "fin_acct": 59.9,
+            "business": 60.0,
+            "economics": 60,
+            "fin_acct": 60,
             "health_med": null,
-            "legal": 58.4,
+            "legal": 58,
             "strat_ops": 62
           },
           "index_cost_usd": 3359.66,
@@ -1140,17 +1275,17 @@
         },
         "xhigh": {
           "aa_slug": "claude-fable-5-2-xhigh",
-          "aai": 62.2,
+          "aai": 62.0,
           "aai_source": "aa_free",
           "band": "mythos",
           "confidence": "high",
           "domains": {
-            "business": 63.62,
+            "business": 63.5,
             "economics": 64,
-            "fin_acct": 63.3,
+            "fin_acct": 63,
             "health_med": null,
-            "legal": 61.8,
-            "strat_ops": 65.4
+            "legal": 62,
+            "strat_ops": 65
           },
           "index_cost_usd": 11741.62,
           "page": {
@@ -1162,7 +1297,7 @@
         }
       },
       "vendor": "anthropic",
-      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
       "zdr_verified": false
     },
     "anthropic/claude-haiku-4.5": {
@@ -1189,11 +1324,11 @@
       },
       "display_name": null,
       "last_seen": {
-        "design_arena": "2026-11-29",
-        "eq_bench": "2026-11-29",
-        "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29",
-        "openrouter_zdr": "2026-11-29"
+        "design_arena": "2026-12-02",
+        "eq_bench": "2026-12-02",
+        "openrouter": "2026-12-02",
+        "openrouter_key": "2026-12-02",
+        "openrouter_zdr": "2026-12-02"
       },
       "match": {
         "aa_slug": "claude-haiku-4-5",
@@ -1213,7 +1348,7 @@
       "provider": "anthropic",
       "variants": {},
       "vendor": "anthropic",
-      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
       "zdr_verified": true
     },
     "anthropic/claude-haiku-5.5": {
@@ -1327,27 +1462,27 @@
       },
       "display_name": "Claude Haiku 5.5 (Max)",
       "last_seen": {
-        "aa_free": "2026-11-29",
-        "aa_omniscience": "2026-11-29",
-        "aa_page_3d": "2026-11-29",
-        "aa_page_healthbench": "2026-11-29",
-        "aa_page_lcr": "2026-11-29",
-        "arena_chinese": "2026-11-29",
-        "arena_creative_writing": "2026-11-29",
-        "arena_european_mean": "2026-11-29",
-        "arena_french": "2026-11-29",
-        "arena_german": "2026-11-29",
-        "arena_japanese": "2026-11-29",
-        "arena_korean": "2026-11-29",
-        "arena_lang_mean": "2026-11-29",
-        "arena_polish": "2026-11-29",
-        "arena_russian": "2026-11-29",
-        "arena_spanish": "2026-11-29",
-        "arena_webdev": "2026-11-29",
-        "design_arena": "2026-11-29",
-        "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29",
-        "openrouter_zdr": "2026-11-29"
+        "aa_free": "2026-12-02",
+        "aa_omniscience": "2026-12-02",
+        "aa_page_3d": "2026-12-02",
+        "aa_page_healthbench": "2026-12-02",
+        "aa_page_lcr": "2026-12-02",
+        "arena_chinese": "2026-12-02",
+        "arena_creative_writing": "2026-12-02",
+        "arena_european_mean": "2026-12-02",
+        "arena_french": "2026-12-02",
+        "arena_german": "2026-12-02",
+        "arena_japanese": "2026-12-02",
+        "arena_korean": "2026-12-02",
+        "arena_lang_mean": "2026-12-02",
+        "arena_polish": "2026-12-02",
+        "arena_russian": "2026-12-02",
+        "arena_spanish": "2026-12-02",
+        "arena_webdev": "2026-12-02",
+        "design_arena": "2026-12-02",
+        "openrouter": "2026-12-02",
+        "openrouter_key": "2026-12-02",
+        "openrouter_zdr": "2026-12-02"
       },
       "match": {
         "aa_slug": "claude-haiku-5-5",
@@ -1372,12 +1507,12 @@
           "band": "haiku",
           "confidence": "high",
           "domains": {
-            "business": 36.95,
-            "economics": 37.9,
-            "fin_acct": 37.8,
-            "health_med": 32.2,
+            "business": 37.0,
+            "economics": 38,
+            "fin_acct": 38,
+            "health_med": 32,
             "legal": 35.0,
-            "strat_ops": 37.1
+            "strat_ops": 37
           },
           "index_cost_usd": 121.41,
           "page": {
@@ -1390,17 +1525,17 @@
         },
         "low": {
           "aa_slug": "claude-haiku-5-5-low",
-          "aai": 18.6,
+          "aai": 19.0,
           "aai_source": "aa_free",
           "band": null,
           "confidence": "high",
           "domains": {
-            "business": 27.88,
-            "economics": 28.6,
-            "fin_acct": 28.5,
-            "health_med": 24.8,
-            "legal": 27.1,
-            "strat_ops": 27.3
+            "business": 28.0,
+            "economics": 29,
+            "fin_acct": 29,
+            "health_med": 25,
+            "legal": 27,
+            "strat_ops": 27
           },
           "index_cost_usd": 39.6,
           "page": {
@@ -1413,17 +1548,17 @@
         },
         "max": {
           "aa_slug": "claude-haiku-5-5",
-          "aai": 36.5,
+          "aai": 37.0,
           "aai_source": "aa_free",
           "band": "haiku",
           "confidence": "high",
           "domains": {
-            "business": 41.03,
-            "economics": 42.7,
-            "fin_acct": 43.6,
-            "health_med": 37.5,
-            "legal": 38.7,
-            "strat_ops": 39.1
+            "business": 41.25,
+            "economics": 43,
+            "fin_acct": 44,
+            "health_med": 37,
+            "legal": 39,
+            "strat_ops": 39
           },
           "index_cost_usd": 339.47,
           "page": {
@@ -1438,16 +1573,16 @@
         },
         "medium": {
           "aa_slug": "claude-haiku-5-5-medium",
-          "aai": 24.6,
+          "aai": 25.0,
           "aai_source": "aa_free",
           "band": "bulk",
           "confidence": "high",
           "domains": {
-            "business": 33.65,
-            "economics": 34.1,
-            "fin_acct": 34.9,
-            "health_med": 30.7,
-            "legal": 32.6,
+            "business": 33.75,
+            "economics": 34,
+            "fin_acct": 35,
+            "health_med": 31,
+            "legal": 33,
             "strat_ops": 33.0
           },
           "index_cost_usd": 72.7,
@@ -1461,17 +1596,17 @@
         },
         "xhigh": {
           "aa_slug": "claude-haiku-5-5-xhigh",
-          "aai": 34.6,
+          "aai": 35.0,
           "aai_source": "aa_free",
           "band": "haiku",
           "confidence": "high",
           "domains": {
-            "business": 39.58,
+            "business": 39.5,
             "economics": 41.0,
-            "fin_acct": 41.1,
-            "health_med": 34.1,
-            "legal": 37.1,
-            "strat_ops": 39.1
+            "fin_acct": 41,
+            "health_med": 34,
+            "legal": 37,
+            "strat_ops": 39
           },
           "index_cost_usd": 192.7,
           "page": {
@@ -1484,7 +1619,7 @@
         }
       },
       "vendor": "anthropic",
-      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
       "zdr_verified": true
     },
     "anthropic/claude-opus-5": {
@@ -1598,24 +1733,24 @@
       },
       "display_name": "Claude Opus 5 (Adaptive Reasoning, Max Effort)",
       "last_seen": {
-        "aa_free": "2026-11-29",
-        "arena_chinese": "2026-11-29",
-        "arena_creative_writing": "2026-11-29",
-        "arena_european_mean": "2026-11-29",
-        "arena_french": "2026-11-29",
-        "arena_german": "2026-11-29",
-        "arena_japanese": "2026-11-29",
-        "arena_korean": "2026-11-29",
-        "arena_lang_mean": "2026-11-29",
-        "arena_polish": "2026-11-29",
-        "arena_russian": "2026-11-29",
-        "arena_spanish": "2026-11-29",
-        "arena_webdev": "2026-11-29",
-        "design_arena": "2026-11-29",
-        "eq_bench": "2026-11-29",
-        "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29",
-        "openrouter_zdr": "2026-11-29"
+        "aa_free": "2026-12-02",
+        "arena_chinese": "2026-12-02",
+        "arena_creative_writing": "2026-12-02",
+        "arena_european_mean": "2026-12-02",
+        "arena_french": "2026-12-02",
+        "arena_german": "2026-12-02",
+        "arena_japanese": "2026-12-02",
+        "arena_korean": "2026-12-02",
+        "arena_lang_mean": "2026-12-02",
+        "arena_polish": "2026-12-02",
+        "arena_russian": "2026-12-02",
+        "arena_spanish": "2026-12-02",
+        "arena_webdev": "2026-12-02",
+        "design_arena": "2026-12-02",
+        "eq_bench": "2026-12-02",
+        "openrouter": "2026-12-02",
+        "openrouter_key": "2026-12-02",
+        "openrouter_zdr": "2026-12-02"
       },
       "match": {
         "aa_slug": "claude-opus-5",
@@ -1681,17 +1816,17 @@
         },
         "max": {
           "aa_slug": "claude-opus-5",
-          "aai": 44.2,
+          "aai": 44.0,
           "aai_source": "aa_free",
           "band": "sonnet",
           "confidence": "high",
           "domains": {
-            "business": 51.17,
-            "economics": 50.4,
-            "fin_acct": 49.7,
-            "health_med": 47.1,
-            "legal": 50.9,
-            "strat_ops": 53.7
+            "business": 51.25,
+            "economics": 50,
+            "fin_acct": 50,
+            "health_med": 47,
+            "legal": 51,
+            "strat_ops": 54
           },
           "index_cost_usd": 9009.82,
           "page": {
@@ -1750,7 +1885,7 @@
         }
       },
       "vendor": "anthropic",
-      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
       "zdr_verified": true
     },
     "anthropic/claude-opus-5.5": {
@@ -1871,29 +2006,29 @@
       },
       "display_name": "Claude Opus 5.5 (Max, Default Fallback)",
       "last_seen": {
-        "aa_free": "2026-11-29",
-        "aa_omniscience": "2026-11-29",
-        "aa_page_3d": "2026-11-29",
-        "aa_page_cyber": "2026-11-29",
-        "aa_page_healthbench": "2026-11-29",
-        "aa_page_lcr": "2026-11-29",
-        "arena_chinese": "2026-11-29",
-        "arena_creative_writing": "2026-11-29",
-        "arena_european_mean": "2026-11-29",
-        "arena_french": "2026-11-29",
-        "arena_german": "2026-11-29",
-        "arena_japanese": "2026-11-29",
-        "arena_korean": "2026-11-29",
-        "arena_lang_mean": "2026-11-29",
-        "arena_polish": "2026-11-29",
-        "arena_russian": "2026-11-29",
-        "arena_spanish": "2026-11-29",
-        "arena_webdev": "2026-11-29",
-        "design_arena": "2026-11-29",
-        "eq_bench": "2026-11-29",
-        "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29",
-        "openrouter_zdr": "2026-11-29"
+        "aa_free": "2026-12-02",
+        "aa_omniscience": "2026-12-02",
+        "aa_page_3d": "2026-12-02",
+        "aa_page_cyber": "2026-12-02",
+        "aa_page_healthbench": "2026-12-02",
+        "aa_page_lcr": "2026-12-02",
+        "arena_chinese": "2026-12-02",
+        "arena_creative_writing": "2026-12-02",
+        "arena_european_mean": "2026-12-02",
+        "arena_french": "2026-12-02",
+        "arena_german": "2026-12-02",
+        "arena_japanese": "2026-12-02",
+        "arena_korean": "2026-12-02",
+        "arena_lang_mean": "2026-12-02",
+        "arena_polish": "2026-12-02",
+        "arena_russian": "2026-12-02",
+        "arena_spanish": "2026-12-02",
+        "arena_webdev": "2026-12-02",
+        "design_arena": "2026-12-02",
+        "eq_bench": "2026-12-02",
+        "openrouter": "2026-12-02",
+        "openrouter_key": "2026-12-02",
+        "openrouter_zdr": "2026-12-02"
       },
       "match": {
         "aa_slug": "claude-opus-5-5",
@@ -1913,17 +2048,17 @@
       "variants": {
         "high": {
           "aa_slug": "claude-opus-5-5-high",
-          "aai": 51.8,
+          "aai": 52.0,
           "aai_source": "aa_free",
           "band": "opus",
           "confidence": "high",
           "domains": {
-            "business": 54.55,
-            "economics": 55.3,
-            "fin_acct": 53.3,
-            "health_med": 52.5,
+            "business": 54.5,
+            "economics": 55,
+            "fin_acct": 53,
+            "health_med": 52,
             "legal": 52.0,
-            "strat_ops": 57.6
+            "strat_ops": 58
           },
           "index_cost_usd": 2715.98,
           "page": {
@@ -1936,17 +2071,17 @@
         },
         "low": {
           "aa_slug": "claude-opus-5-5-low",
-          "aai": 34.8,
+          "aai": 35.0,
           "aai_source": "aa_free",
           "band": "haiku",
           "confidence": "high",
           "domains": {
-            "business": 44.42,
-            "economics": 44.5,
-            "fin_acct": 42.2,
-            "health_med": 45.1,
-            "legal": 43.5,
-            "strat_ops": 47.5
+            "business": 44.25,
+            "economics": 44,
+            "fin_acct": 42,
+            "health_med": 45,
+            "legal": 43,
+            "strat_ops": 48
           },
           "index_cost_usd": 979.66,
           "page": {
@@ -1959,17 +2094,17 @@
         },
         "max": {
           "aa_slug": "claude-opus-5-5",
-          "aai": 59.1,
+          "aai": 59.0,
           "aai_source": "aa_free",
           "band": "opus",
           "confidence": "high",
           "domains": {
-            "business": 59.77,
-            "economics": 60.3,
-            "fin_acct": 59.4,
-            "health_med": 57.9,
+            "business": 59.5,
+            "economics": 60,
+            "fin_acct": 59,
+            "health_med": 58,
             "legal": 58.0,
-            "strat_ops": 61.4
+            "strat_ops": 61
           },
           "index_cost_usd": 8909.67,
           "page": {
@@ -1984,16 +2119,16 @@
         },
         "medium": {
           "aa_slug": "claude-opus-5-5-medium",
-          "aai": 48.3,
+          "aai": 48.0,
           "aai_source": "aa_free",
           "band": "sonnet",
           "confidence": "high",
           "domains": {
-            "business": 52.3,
-            "economics": 52.8,
-            "fin_acct": 50.7,
-            "health_med": 51.4,
-            "legal": 49.7,
+            "business": 52.5,
+            "economics": 53,
+            "fin_acct": 51,
+            "health_med": 51,
+            "legal": 50,
             "strat_ops": 56.0
           },
           "index_cost_usd": 2031.27,
@@ -2007,16 +2142,16 @@
         },
         "xhigh": {
           "aa_slug": "claude-opus-5-5-xhigh",
-          "aai": 57.5,
+          "aai": 58.0,
           "aai_source": "aa_free",
           "band": "opus",
           "confidence": "high",
           "domains": {
-            "business": 56.88,
-            "economics": 58.1,
-            "fin_acct": 55.7,
-            "health_med": 55.5,
-            "legal": 54.7,
+            "business": 57.0,
+            "economics": 58,
+            "fin_acct": 56,
+            "health_med": 56,
+            "legal": 55,
             "strat_ops": 59.0
           },
           "index_cost_usd": 4765.91,
@@ -2030,7 +2165,7 @@
         }
       },
       "vendor": "anthropic",
-      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
       "zdr_verified": true
     },
     "anthropic/claude-sonnet-5": {
@@ -2145,23 +2280,23 @@
       "display_name": "Claude Sonnet 5 (Adaptive Reasoning, Max Effort)",
       "last_seen": {
         "aa_free": "2026-11-09",
-        "arena_chinese": "2026-11-29",
-        "arena_creative_writing": "2026-11-29",
-        "arena_european_mean": "2026-11-29",
-        "arena_french": "2026-11-29",
-        "arena_german": "2026-11-29",
-        "arena_japanese": "2026-11-29",
-        "arena_korean": "2026-11-29",
-        "arena_lang_mean": "2026-11-29",
-        "arena_polish": "2026-11-29",
-        "arena_russian": "2026-11-29",
-        "arena_spanish": "2026-11-29",
-        "arena_webdev": "2026-11-29",
-        "design_arena": "2026-11-29",
-        "eq_bench": "2026-11-29",
-        "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29",
-        "openrouter_zdr": "2026-11-29"
+        "arena_chinese": "2026-12-02",
+        "arena_creative_writing": "2026-12-02",
+        "arena_european_mean": "2026-12-02",
+        "arena_french": "2026-12-02",
+        "arena_german": "2026-12-02",
+        "arena_japanese": "2026-12-02",
+        "arena_korean": "2026-12-02",
+        "arena_lang_mean": "2026-12-02",
+        "arena_polish": "2026-12-02",
+        "arena_russian": "2026-12-02",
+        "arena_spanish": "2026-12-02",
+        "arena_webdev": "2026-12-02",
+        "design_arena": "2026-12-02",
+        "eq_bench": "2026-12-02",
+        "openrouter": "2026-12-02",
+        "openrouter_key": "2026-12-02",
+        "openrouter_zdr": "2026-12-02"
       },
       "match": {
         "aa_slug": "claude-sonnet-5",
@@ -2319,7 +2454,7 @@
         }
       },
       "vendor": "anthropic",
-      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
       "zdr_verified": true
     },
     "anthropic/claude-sonnet-5.5": {
@@ -2433,27 +2568,27 @@
       },
       "display_name": "Claude Sonnet 5.5 (Max, Default Fallback)",
       "last_seen": {
-        "aa_free": "2026-11-29",
-        "aa_omniscience": "2026-11-29",
-        "aa_page_3d": "2026-11-29",
-        "aa_page_healthbench": "2026-11-29",
-        "aa_page_lcr": "2026-11-29",
-        "arena_chinese": "2026-11-29",
-        "arena_creative_writing": "2026-11-29",
-        "arena_european_mean": "2026-11-29",
-        "arena_french": "2026-11-29",
-        "arena_german": "2026-11-29",
-        "arena_japanese": "2026-11-29",
-        "arena_korean": "2026-11-29",
-        "arena_lang_mean": "2026-11-29",
-        "arena_polish": "2026-11-29",
-        "arena_russian": "2026-11-29",
-        "arena_spanish": "2026-11-29",
-        "arena_webdev": "2026-11-29",
-        "design_arena": "2026-11-29",
-        "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29",
-        "openrouter_zdr": "2026-11-29"
+        "aa_free": "2026-12-02",
+        "aa_omniscience": "2026-12-02",
+        "aa_page_3d": "2026-12-02",
+        "aa_page_healthbench": "2026-12-02",
+        "aa_page_lcr": "2026-12-02",
+        "arena_chinese": "2026-12-02",
+        "arena_creative_writing": "2026-12-02",
+        "arena_european_mean": "2026-12-02",
+        "arena_french": "2026-12-02",
+        "arena_german": "2026-12-02",
+        "arena_japanese": "2026-12-02",
+        "arena_korean": "2026-12-02",
+        "arena_lang_mean": "2026-12-02",
+        "arena_polish": "2026-12-02",
+        "arena_russian": "2026-12-02",
+        "arena_spanish": "2026-12-02",
+        "arena_webdev": "2026-12-02",
+        "design_arena": "2026-12-02",
+        "openrouter": "2026-12-02",
+        "openrouter_key": "2026-12-02",
+        "openrouter_zdr": "2026-12-02"
       },
       "match": {
         "aa_slug": "claude-sonnet-5-5",
@@ -2473,17 +2608,17 @@
       "variants": {
         "high": {
           "aa_slug": "claude-sonnet-5-5-high",
-          "aai": 41.5,
+          "aai": 41.0,
           "aai_source": "aa_free",
           "band": "sonnet",
           "confidence": "high",
           "domains": {
-            "business": 46.1,
-            "economics": 44.6,
-            "fin_acct": 44.5,
-            "health_med": 43.9,
-            "legal": 44.1,
-            "strat_ops": 51.2
+            "business": 46.0,
+            "economics": 45,
+            "fin_acct": 44,
+            "health_med": 44,
+            "legal": 44,
+            "strat_ops": 51
           },
           "index_cost_usd": 1268.3,
           "page": {
@@ -2496,17 +2631,17 @@
         },
         "low": {
           "aa_slug": "claude-sonnet-5-5-low",
-          "aai": 25.6,
+          "aai": 26.0,
           "aai_source": "aa_free",
           "band": "bulk",
           "confidence": "high",
           "domains": {
-            "business": 37.3,
-            "economics": 34.7,
-            "fin_acct": 35.9,
-            "health_med": 37.3,
-            "legal": 36.9,
-            "strat_ops": 41.7
+            "business": 37.5,
+            "economics": 35,
+            "fin_acct": 36,
+            "health_med": 37,
+            "legal": 37,
+            "strat_ops": 42
           },
           "index_cost_usd": 499.2,
           "page": {
@@ -2519,17 +2654,17 @@
         },
         "max": {
           "aa_slug": "claude-sonnet-5-5",
-          "aai": 54.7,
+          "aai": 55.0,
           "aai_source": "aa_free",
           "band": "opus",
           "confidence": "high",
           "domains": {
-            "business": 55.05,
-            "economics": 54.1,
-            "fin_acct": 55.8,
-            "health_med": 54.2,
-            "legal": 52.2,
-            "strat_ops": 58.1
+            "business": 55.0,
+            "economics": 54,
+            "fin_acct": 56,
+            "health_med": 54,
+            "legal": 52,
+            "strat_ops": 58
           },
           "index_cost_usd": 7980.63,
           "page": {
@@ -2544,17 +2679,17 @@
         },
         "medium": {
           "aa_slug": "claude-sonnet-5-5-medium",
-          "aai": 30.9,
+          "aai": 31.0,
           "aai_source": "aa_free",
           "band": "haiku",
           "confidence": "high",
           "domains": {
-            "business": 41.35,
-            "economics": 39.2,
-            "fin_acct": 40.7,
-            "health_med": 40.2,
-            "legal": 38.8,
-            "strat_ops": 46.7
+            "business": 41.5,
+            "economics": 39,
+            "fin_acct": 41,
+            "health_med": 40,
+            "legal": 39,
+            "strat_ops": 47
           },
           "index_cost_usd": 679.16,
           "page": {
@@ -2567,17 +2702,17 @@
         },
         "xhigh": {
           "aa_slug": "claude-sonnet-5-5-xhigh",
-          "aai": 49.9,
+          "aai": 50.0,
           "aai_source": "aa_free",
           "band": "opus",
           "confidence": "high",
           "domains": {
-            "business": 49.6,
-            "economics": 48.4,
-            "fin_acct": 48.5,
-            "health_med": 47.4,
-            "legal": 47.4,
-            "strat_ops": 54.1
+            "business": 49.5,
+            "economics": 48,
+            "fin_acct": 49,
+            "health_med": 47,
+            "legal": 47,
+            "strat_ops": 54
           },
           "index_cost_usd": 2902.5,
           "page": {
@@ -2590,7 +2725,7 @@
         }
       },
       "vendor": "anthropic",
-      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
       "zdr_verified": true
     },
     "deepseek/deepseek-v4-flash-0731": {
@@ -2608,15 +2743,15 @@
         }
       },
       "cache_pricing": {
-        "read": 0.05
+        "read": 0.01
       },
       "display_name": "DeepSeek V4 Flash 0731 (Reasoning, Max Effort)",
       "last_seen": {
         "aa_free": "2026-11-09",
-        "design_arena": "2026-11-29",
-        "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29",
-        "openrouter_zdr": "2026-11-29"
+        "design_arena": "2026-12-02",
+        "openrouter": "2026-12-02",
+        "openrouter_key": "2026-12-02",
+        "openrouter_zdr": "2026-12-02"
       },
       "match": {
         "aa_slug": "deepseek-v4-flash",
@@ -2628,8 +2763,8 @@
         "openrouter": "deepseek/deepseek-v4-flash-0731"
       },
       "pricing": {
-        "input": 0.11,
-        "output": 0.22,
+        "input": 0.14,
+        "output": 0.28,
         "source": "openrouter-key"
       },
       "provider": "deepseek",
@@ -2659,7 +2794,7 @@
         }
       },
       "vendor": "deepseek",
-      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
       "zdr_verified": true
     },
     "deepseek/deepseek-v4-pro-0813": {
@@ -2765,23 +2900,23 @@
       },
       "display_name": "DeepSeek V4 Pro 0813 (Reasoning, Max Effort)",
       "last_seen": {
-        "aa_free": "2026-11-29",
-        "arena_chinese": "2026-11-29",
-        "arena_creative_writing": "2026-11-29",
-        "arena_european_mean": "2026-11-29",
-        "arena_french": "2026-11-29",
-        "arena_german": "2026-11-29",
-        "arena_japanese": "2026-11-29",
-        "arena_korean": "2026-11-29",
-        "arena_lang_mean": "2026-11-29",
-        "arena_polish": "2026-11-29",
-        "arena_russian": "2026-11-29",
-        "arena_spanish": "2026-11-29",
-        "arena_webdev": "2026-11-29",
-        "design_arena": "2026-11-29",
-        "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29",
-        "openrouter_zdr": "2026-11-29"
+        "aa_free": "2026-12-02",
+        "arena_chinese": "2026-12-02",
+        "arena_creative_writing": "2026-12-02",
+        "arena_european_mean": "2026-12-02",
+        "arena_french": "2026-12-02",
+        "arena_german": "2026-12-02",
+        "arena_japanese": "2026-12-02",
+        "arena_korean": "2026-12-02",
+        "arena_lang_mean": "2026-12-02",
+        "arena_polish": "2026-12-02",
+        "arena_russian": "2026-12-02",
+        "arena_spanish": "2026-12-02",
+        "arena_webdev": "2026-12-02",
+        "design_arena": "2026-12-02",
+        "openrouter": "2026-12-02",
+        "openrouter_key": "2026-12-02",
+        "openrouter_zdr": "2026-12-02"
       },
       "match": {
         "aa_slug": "deepseek-v4-pro",
@@ -2801,17 +2936,17 @@
       "variants": {
         "high": {
           "aa_slug": "deepseek-v4-pro-high",
-          "aai": 20.8,
+          "aai": 21.0,
           "aai_source": "aa_free",
-          "band": null,
+          "band": "bulk",
           "confidence": "high",
           "domains": {
-            "business": 29.85,
-            "economics": 28.5,
+            "business": 29.75,
+            "economics": 28,
             "fin_acct": 28,
             "health_med": null,
-            "legal": 26.3,
-            "strat_ops": 36.6
+            "legal": 26,
+            "strat_ops": 37
           },
           "index_cost_usd": 878.95,
           "page": {
@@ -2823,17 +2958,17 @@
         },
         "max": {
           "aa_slug": "deepseek-v4-pro",
-          "aai": 23.1,
+          "aai": 23.0,
           "aai_source": "aa_free",
           "band": "bulk",
           "confidence": "high",
           "domains": {
-            "business": 32.08,
-            "economics": 29.3,
-            "fin_acct": 30.4,
+            "business": 32.0,
+            "economics": 29,
+            "fin_acct": 30,
             "health_med": null,
-            "legal": 27.5,
-            "strat_ops": 41.1
+            "legal": 28,
+            "strat_ops": 41
           },
           "index_cost_usd": 1401.88,
           "page": {
@@ -2846,17 +2981,17 @@
         },
         "off": {
           "aa_slug": "deepseek-v4-pro-non-reasoning",
-          "aai": 12.6,
+          "aai": 13.0,
           "aai_source": "aa_free",
           "band": null,
           "confidence": "high",
           "domains": {
-            "business": 21.38,
-            "economics": 19.1,
-            "fin_acct": 19.7,
+            "business": 21.5,
+            "economics": 19,
+            "fin_acct": 20,
             "health_med": null,
-            "legal": 19.1,
-            "strat_ops": 27.6
+            "legal": 19,
+            "strat_ops": 28
           },
           "index_cost_usd": 771.03,
           "page": {
@@ -2869,7 +3004,7 @@
         }
       },
       "vendor": "deepseek",
-      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
       "zdr_verified": true
     },
     "deepseek/deepseek-v4.1-flash": {
@@ -2887,17 +3022,18 @@
         }
       },
       "cache_pricing": {
-        "read": 0.03
+        "read": 0.003
       },
       "display_name": "DeepSeek V4.1 Flash (Reasoning, Max Effort)",
       "last_seen": {
         "aa_free": "2026-11-09",
-        "aa_page_cyber": "2026-11-29",
-        "aa_page_healthbench": "2026-11-29",
-        "design_arena": "2026-11-29",
-        "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29",
-        "openrouter_zdr": "2026-11-29"
+        "aa_page_cyber": "2026-12-02",
+        "aa_page_healthbench": "2026-12-02",
+        "aa_page_lcr": "2026-12-02",
+        "design_arena": "2026-12-02",
+        "openrouter": "2026-12-02",
+        "openrouter_key": "2026-12-02",
+        "openrouter_zdr": "2026-12-02"
       },
       "match": {
         "aa_slug": "deepseek-v4-1-flash",
@@ -2909,8 +3045,8 @@
         "openrouter": "deepseek/deepseek-v4.1-flash"
       },
       "pricing": {
-        "input": 0.1,
-        "output": 0.9,
+        "input": 0.15,
+        "output": 0.6,
         "source": "openrouter-key"
       },
       "provider": "deepseek",
@@ -2963,7 +3099,7 @@
         }
       },
       "vendor": "deepseek",
-      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
       "zdr_verified": true
     },
     "deepseek/deepseek-v4.1-flash-1017": {
@@ -2985,14 +3121,14 @@
       },
       "display_name": "DeepSeek V4.1 Flash 1017",
       "last_seen": {
-        "aa_free": "2026-11-29",
-        "aa_omniscience": "2026-11-29",
-        "aa_page_cyber": "2026-11-29",
-        "aa_page_lcr": "2026-11-29",
-        "design_arena": "2026-11-29",
-        "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29",
-        "openrouter_zdr": "2026-11-29"
+        "aa_free": "2026-12-02",
+        "aa_omniscience": "2026-12-02",
+        "aa_page_cyber": "2026-12-02",
+        "aa_page_lcr": "2026-12-02",
+        "design_arena": "2026-12-02",
+        "openrouter": "2026-12-02",
+        "openrouter_key": "2026-12-02",
+        "openrouter_zdr": "2026-12-02"
       },
       "match": {
         "aa_slug": "deepseek-v4-1-flash-1017",
@@ -3004,25 +3140,25 @@
         "openrouter": "deepseek/deepseek-v4.1-flash-1017"
       },
       "pricing": {
-        "input": 0.075,
-        "output": 0.3,
+        "input": 0.15,
+        "output": 0.6,
         "source": "openrouter-key"
       },
       "provider": "deepseek",
       "variants": {
         "high": {
           "aa_slug": "deepseek-v4-1-flash-1017-high",
-          "aai": 28.7,
+          "aai": 29.0,
           "aai_source": "aa_free",
           "band": "haiku",
           "confidence": "high",
           "domains": {
-            "business": 39.27,
-            "economics": 35.3,
-            "fin_acct": 39.5,
+            "business": 39.0,
+            "economics": 35,
+            "fin_acct": 39,
             "health_med": null,
-            "legal": 33.9,
-            "strat_ops": 48.4
+            "legal": 34,
+            "strat_ops": 48
           },
           "index_cost_usd": 384.14,
           "page": {
@@ -3034,17 +3170,17 @@
         },
         "max": {
           "aa_slug": "deepseek-v4-1-flash-1017",
-          "aai": 32.4,
+          "aai": 32.0,
           "aai_source": "aa_free",
           "band": "haiku",
           "confidence": "high",
           "domains": {
-            "business": 41.9,
-            "economics": 38.5,
-            "fin_acct": 42.2,
-            "health_med": 41.3,
-            "legal": 37.7,
-            "strat_ops": 49.2
+            "business": 41.75,
+            "economics": 38,
+            "fin_acct": 42,
+            "health_med": 41,
+            "legal": 38,
+            "strat_ops": 49
           },
           "index_cost_usd": 520.63,
           "page": {
@@ -3058,17 +3194,17 @@
         },
         "off": {
           "aa_slug": "deepseek-v4-1-flash-1017-non-reasoning",
-          "aai": 18.5,
+          "aai": 19.0,
           "aai_source": "aa_free",
           "band": null,
           "confidence": "high",
           "domains": {
-            "business": 35.18,
-            "economics": 32.1,
-            "fin_acct": 37.2,
+            "business": 35.25,
+            "economics": 32,
+            "fin_acct": 37,
             "health_med": null,
-            "legal": 31.7,
-            "strat_ops": 39.7
+            "legal": 32,
+            "strat_ops": 40
           },
           "index_cost_usd": 310.24,
           "page": {
@@ -3080,7 +3216,7 @@
         }
       },
       "vendor": "deepseek",
-      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
       "zdr_verified": true
     },
     "fireworks/ember-1": {
@@ -3091,9 +3227,9 @@
       },
       "display_name": null,
       "last_seen": {
-        "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29",
-        "openrouter_zdr": "2026-11-29"
+        "openrouter": "2026-12-02",
+        "openrouter_key": "2026-12-02",
+        "openrouter_zdr": "2026-12-02"
       },
       "match": {
         "aa_slug": "ember-1",
@@ -3112,7 +3248,7 @@
       "provider": "fireworks",
       "variants": {},
       "vendor": "fireworks",
-      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
       "zdr_verified": true
     },
     "google/gemini-3.7-flash": {
@@ -3220,22 +3356,22 @@
       "display_name": "Gemini 3.7 Flash (high)",
       "last_seen": {
         "aa_free": "2026-11-09",
-        "arena_chinese": "2026-11-29",
-        "arena_creative_writing": "2026-11-29",
-        "arena_european_mean": "2026-11-29",
-        "arena_french": "2026-11-29",
-        "arena_german": "2026-11-29",
-        "arena_japanese": "2026-11-29",
-        "arena_korean": "2026-11-29",
-        "arena_lang_mean": "2026-11-29",
-        "arena_polish": "2026-11-29",
-        "arena_russian": "2026-11-29",
-        "arena_spanish": "2026-11-29",
-        "arena_webdev": "2026-11-29",
-        "design_arena": "2026-11-29",
-        "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29",
-        "openrouter_zdr": "2026-11-29"
+        "arena_chinese": "2026-12-02",
+        "arena_creative_writing": "2026-12-02",
+        "arena_european_mean": "2026-12-02",
+        "arena_french": "2026-12-02",
+        "arena_german": "2026-12-02",
+        "arena_japanese": "2026-12-02",
+        "arena_korean": "2026-12-02",
+        "arena_lang_mean": "2026-12-02",
+        "arena_polish": "2026-12-02",
+        "arena_russian": "2026-12-02",
+        "arena_spanish": "2026-12-02",
+        "arena_webdev": "2026-12-02",
+        "design_arena": "2026-12-02",
+        "openrouter": "2026-12-02",
+        "openrouter_key": "2026-12-02",
+        "openrouter_zdr": "2026-12-02"
       },
       "match": {
         "aa_slug": "gemini-3-7-flash",
@@ -3324,7 +3460,7 @@
         }
       },
       "vendor": "google",
-      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
       "zdr_verified": true
     },
     "google/gemini-3.8-flash": {
@@ -3438,28 +3574,28 @@
       },
       "display_name": "Gemini 3.8 Flash (high)",
       "last_seen": {
-        "aa_free": "2026-11-29",
+        "aa_free": "2026-12-02",
         "aa_omniscience": "2026-11-12",
-        "aa_page_3d": "2026-11-29",
-        "aa_page_cyber": "2026-11-29",
-        "aa_page_healthbench": "2026-11-29",
-        "aa_page_lcr": "2026-11-29",
-        "arena_chinese": "2026-11-29",
-        "arena_creative_writing": "2026-11-29",
-        "arena_european_mean": "2026-11-29",
-        "arena_french": "2026-11-29",
-        "arena_german": "2026-11-29",
-        "arena_japanese": "2026-11-29",
-        "arena_korean": "2026-11-29",
-        "arena_lang_mean": "2026-11-29",
-        "arena_polish": "2026-11-29",
-        "arena_russian": "2026-11-29",
-        "arena_spanish": "2026-11-29",
-        "arena_webdev": "2026-11-29",
-        "design_arena": "2026-11-29",
-        "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29",
-        "openrouter_zdr": "2026-11-29"
+        "aa_page_3d": "2026-12-02",
+        "aa_page_cyber": "2026-12-02",
+        "aa_page_healthbench": "2026-12-02",
+        "aa_page_lcr": "2026-12-02",
+        "arena_chinese": "2026-12-02",
+        "arena_creative_writing": "2026-12-02",
+        "arena_european_mean": "2026-12-02",
+        "arena_french": "2026-12-02",
+        "arena_german": "2026-12-02",
+        "arena_japanese": "2026-12-02",
+        "arena_korean": "2026-12-02",
+        "arena_lang_mean": "2026-12-02",
+        "arena_polish": "2026-12-02",
+        "arena_russian": "2026-12-02",
+        "arena_spanish": "2026-12-02",
+        "arena_webdev": "2026-12-02",
+        "design_arena": "2026-12-02",
+        "openrouter": "2026-12-02",
+        "openrouter_key": "2026-12-02",
+        "openrouter_zdr": "2026-12-02"
       },
       "match": {
         "aa_slug": "gemini-3-8-flash",
@@ -3479,17 +3615,17 @@
       "variants": {
         "high": {
           "aa_slug": "gemini-3-8-flash",
-          "aai": 30.7,
+          "aai": 31.0,
           "aai_source": "aa_free",
           "band": "haiku",
           "confidence": "high",
           "domains": {
-            "business": 42.67,
-            "economics": 40.1,
-            "fin_acct": 42.4,
-            "health_med": 38.3,
-            "legal": 41.7,
-            "strat_ops": 46.5
+            "business": 42.75,
+            "economics": 40,
+            "fin_acct": 42,
+            "health_med": 38,
+            "legal": 42,
+            "strat_ops": 47
           },
           "index_cost_usd": 2389.73,
           "page": {
@@ -3504,17 +3640,17 @@
         },
         "low": {
           "aa_slug": "gemini-3-8-flash-low",
-          "aai": 22.5,
+          "aai": 22.0,
           "aai_source": "aa_free",
           "band": "bulk",
           "confidence": "high",
           "domains": {
-            "business": 33.73,
-            "economics": 33.6,
-            "fin_acct": 33.6,
+            "business": 34.0,
+            "economics": 34,
+            "fin_acct": 34,
             "health_med": 31.0,
-            "legal": 32.9,
-            "strat_ops": 34.8
+            "legal": 33,
+            "strat_ops": 35
           },
           "index_cost_usd": null,
           "page": {
@@ -3527,17 +3663,17 @@
         },
         "medium": {
           "aa_slug": "gemini-3-8-flash-medium",
-          "aai": 30.1,
+          "aai": 30.0,
           "aai_source": "aa_free",
           "band": "haiku",
           "confidence": "high",
           "domains": {
-            "business": 42.48,
-            "economics": 39.4,
-            "fin_acct": 41.7,
-            "health_med": 38.3,
-            "legal": 41.6,
-            "strat_ops": 47.2
+            "business": 42.5,
+            "economics": 39,
+            "fin_acct": 42,
+            "health_med": 38,
+            "legal": 42,
+            "strat_ops": 47
           },
           "index_cost_usd": 1967.92,
           "page": {
@@ -3550,7 +3686,211 @@
         }
       },
       "vendor": "google",
-      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
+      "zdr_verified": true
+    },
+    "google/gemini-4-argon": {
+      "aa_pricing": {
+        "input": 4,
+        "output": 20
+      },
+      "boards": {
+        "aa_3d": {
+          "as_of": "2026-11-30",
+          "ci": 29.56,
+          "effort": "high",
+          "score": 1146.6893,
+          "votes": null
+        },
+        "arena_chinese": {
+          "as_of": "2026-11-30",
+          "ci": 13.400638341268518,
+          "effort": "high",
+          "score": 1609.2828973396663,
+          "votes": 2380
+        },
+        "arena_creative_writing": {
+          "as_of": "2026-11-30",
+          "ci": 9.043610041404008,
+          "effort": "high",
+          "score": 1531.6159560617102,
+          "votes": 6772
+        },
+        "arena_european_mean": {
+          "as_of": "2026-11-30",
+          "ci": null,
+          "effort": "high",
+          "score": 1545.4836222735307,
+          "votes": 7488
+        },
+        "arena_french": {
+          "as_of": "2026-11-30",
+          "ci": 20.27183917887203,
+          "effort": "high",
+          "score": 1551.6750008673903,
+          "votes": 1055
+        },
+        "arena_german": {
+          "as_of": "2026-11-30",
+          "ci": 32.563365538255766,
+          "effort": "high",
+          "score": 1581.8481302531686,
+          "votes": 401
+        },
+        "arena_japanese": {
+          "as_of": "2026-11-30",
+          "ci": 32.310698971163106,
+          "effort": "high",
+          "score": 1532.4099405786508,
+          "votes": 408
+        },
+        "arena_korean": {
+          "as_of": "2026-11-30",
+          "ci": 34.054720062657566,
+          "effort": "high",
+          "score": 1507.0805658742095,
+          "votes": 328
+        },
+        "arena_lang_mean": {
+          "as_of": "2026-11-30",
+          "ci": null,
+          "effort": "high",
+          "score": 1547.0239393950224,
+          "votes": 10604
+        },
+        "arena_polish": {
+          "as_of": "2026-11-30",
+          "ci": 30.86567823782525,
+          "effort": "high",
+          "score": 1543.475458993244,
+          "votes": 414
+        },
+        "arena_russian": {
+          "as_of": "2026-11-30",
+          "ci": 9.995137982956749,
+          "effort": "high",
+          "score": 1539.770488340855,
+          "votes": 4500
+        },
+        "arena_spanish": {
+          "as_of": "2026-11-30",
+          "ci": 18.88320377098944,
+          "effort": "high",
+          "score": 1510.649032912995,
+          "votes": 1118
+        },
+        "arena_webdev": {
+          "as_of": "2026-11-30",
+          "ci": 8.805282893856202,
+          "effort": "high",
+          "score": 1682.0602691734389,
+          "votes": 6227
+        },
+        "design_arena": {
+          "as_of": "2026-11-30",
+          "ci": null,
+          "effort": null,
+          "score": 1366.0,
+          "votes": null
+        },
+        "eq_bench": {
+          "as_of": "2026-11-30",
+          "ci": null,
+          "effort": null,
+          "score": 1236.3,
+          "votes": null
+        }
+      },
+      "cache_pricing": {
+        "read": 0.2,
+        "write": 0.375
+      },
+      "display_name": "Gemini 4 Argon",
+      "last_seen": {
+        "aa_free": "2026-12-02",
+        "aa_page_3d": "2026-12-02",
+        "aa_page_healthbench": "2026-12-02",
+        "arena_chinese": "2026-12-02",
+        "arena_creative_writing": "2026-12-02",
+        "arena_european_mean": "2026-12-02",
+        "arena_french": "2026-12-02",
+        "arena_german": "2026-12-02",
+        "arena_japanese": "2026-12-02",
+        "arena_korean": "2026-12-02",
+        "arena_lang_mean": "2026-12-02",
+        "arena_polish": "2026-12-02",
+        "arena_russian": "2026-12-02",
+        "arena_spanish": "2026-12-02",
+        "arena_webdev": "2026-12-02",
+        "design_arena": "2026-12-02",
+        "eq_bench": "2026-12-02",
+        "openrouter": "2026-12-02",
+        "openrouter_key": "2026-12-02",
+        "openrouter_zdr": "2026-12-02"
+      },
+      "match": {
+        "aa_slug": "gemini-4-argon",
+        "board": [
+          "google/gemini-4-argon",
+          "gemini-4-argon",
+          "gemini-4-argon"
+        ],
+        "openrouter": "google/gemini-4-argon"
+      },
+      "pricing": {
+        "input": 4,
+        "output": 20,
+        "source": "openrouter-key"
+      },
+      "provider": "google",
+      "variants": {
+        "high": {
+          "aa_slug": "gemini-4-argon",
+          "aai": 51.0,
+          "aai_source": "aa_free",
+          "band": "opus",
+          "confidence": "high",
+          "domains": {
+            "business": 55.25,
+            "economics": 53,
+            "fin_acct": 56,
+            "health_med": 51,
+            "legal": 55,
+            "strat_ops": 57
+          },
+          "index_cost_usd": 5686.6,
+          "page": {
+            "aa_cyber": null,
+            "healthbench": 0.4905451024738078,
+            "lcr": null,
+            "tb4": null
+          }
+        },
+        "medium": {
+          "aa_slug": "gemini-4-argon-medium",
+          "aai": 48.0,
+          "aai_source": "aa_free",
+          "band": "sonnet",
+          "confidence": "high",
+          "domains": {
+            "business": 52.5,
+            "economics": 49,
+            "fin_acct": 53,
+            "health_med": null,
+            "legal": 52,
+            "strat_ops": 56
+          },
+          "index_cost_usd": 6214.34,
+          "page": {
+            "aa_cyber": null,
+            "healthbench": null,
+            "lcr": null,
+            "tb4": null
+          }
+        }
+      },
+      "vendor": "google",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
       "zdr_verified": true
     },
     "google/gemini-4-carbon": {
@@ -3603,22 +3943,22 @@
         }
       },
       "cache_pricing": {
-        "read": 0.1,
-        "write": 0.1875
+        "read": 0.2,
+        "write": 0.375
       },
       "display_name": "Gemini 4 Carbon",
       "last_seen": {
-        "aa_free": "2026-11-29",
-        "aa_omniscience": "2026-11-29",
-        "aa_page_3d": "2026-11-29",
-        "arena_chinese": "2026-11-29",
-        "arena_creative_writing": "2026-11-29",
-        "arena_russian": "2026-11-29",
-        "arena_webdev": "2026-11-29",
-        "design_arena": "2026-11-29",
-        "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29",
-        "openrouter_zdr": "2026-11-29"
+        "aa_free": "2026-12-02",
+        "aa_omniscience": "2026-12-02",
+        "aa_page_3d": "2026-12-02",
+        "arena_chinese": "2026-12-02",
+        "arena_creative_writing": "2026-12-02",
+        "arena_russian": "2026-12-02",
+        "arena_webdev": "2026-12-02",
+        "design_arena": "2026-12-02",
+        "openrouter": "2026-12-02",
+        "openrouter_key": "2026-12-02",
+        "openrouter_zdr": "2026-12-02"
       },
       "match": {
         "aa_slug": "gemini-4-carbon",
@@ -3630,25 +3970,25 @@
         "openrouter": "google/gemini-4-carbon"
       },
       "pricing": {
-        "input": 2,
-        "output": 10,
+        "input": 4,
+        "output": 20,
         "source": "openrouter-key"
       },
       "provider": "google",
       "variants": {
         "high": {
           "aa_slug": "gemini-4-carbon",
-          "aai": 60.1,
+          "aai": 60.0,
           "aai_source": "aa_free",
           "band": "opus",
           "confidence": "high",
           "domains": {
-            "business": 61.27,
-            "economics": 59.6,
-            "fin_acct": 62.6,
-            "health_med": 56.8,
+            "business": 61.5,
+            "economics": 60,
+            "fin_acct": 63,
+            "health_med": 57,
             "legal": 62,
-            "strat_ops": 60.9
+            "strat_ops": 61
           },
           "index_cost_usd": 8239.69,
           "page": {
@@ -3662,15 +4002,15 @@
         },
         "low": {
           "aa_slug": "gemini-4-carbon-low",
-          "aai": 54.2,
+          "aai": 54.0,
           "aai_source": "aa_free",
           "band": "opus",
           "confidence": "high",
           "domains": {
-            "business": 54.55,
-            "economics": 55.2,
+            "business": 54.5,
+            "economics": 55,
             "fin_acct": 56,
-            "health_med": 51.7,
+            "health_med": 52,
             "legal": 54,
             "strat_ops": 53
           },
@@ -3684,17 +4024,17 @@
         },
         "medium": {
           "aa_slug": "gemini-4-carbon-medium",
-          "aai": 58.4,
+          "aai": 58.0,
           "aai_source": "aa_free",
           "band": "opus",
           "confidence": "high",
           "domains": {
-            "business": 58.6,
-            "economics": 57.5,
-            "fin_acct": 59.6,
-            "health_med": 54.8,
-            "legal": 59.5,
-            "strat_ops": 57.8
+            "business": 58.75,
+            "economics": 58,
+            "fin_acct": 60,
+            "health_med": 55,
+            "legal": 59,
+            "strat_ops": 58
           },
           "index_cost_usd": 5903.03,
           "page": {
@@ -3706,7 +4046,7 @@
         }
       },
       "vendor": "google",
-      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
       "zdr_verified": true
     },
     "google/gemini-4-hydrogen": {
@@ -3778,19 +4118,19 @@
       },
       "display_name": "Gemini 4 Hydrogen",
       "last_seen": {
-        "aa_free": "2026-11-29",
-        "aa_omniscience": "2026-11-29",
-        "aa_page_3d": "2026-11-29",
-        "arena_chinese": "2026-11-29",
-        "arena_creative_writing": "2026-11-29",
-        "arena_french": "2026-11-29",
-        "arena_russian": "2026-11-29",
-        "arena_spanish": "2026-11-29",
-        "arena_webdev": "2026-11-29",
-        "design_arena": "2026-11-29",
-        "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29",
-        "openrouter_zdr": "2026-11-29"
+        "aa_free": "2026-12-02",
+        "aa_omniscience": "2026-12-02",
+        "aa_page_3d": "2026-12-02",
+        "arena_chinese": "2026-12-02",
+        "arena_creative_writing": "2026-12-02",
+        "arena_french": "2026-12-02",
+        "arena_russian": "2026-12-02",
+        "arena_spanish": "2026-12-02",
+        "arena_webdev": "2026-12-02",
+        "design_arena": "2026-12-02",
+        "openrouter": "2026-12-02",
+        "openrouter_key": "2026-12-02",
+        "openrouter_zdr": "2026-12-02"
       },
       "match": {
         "aa_slug": "gemini-4-hydrogen",
@@ -3815,12 +4155,12 @@
           "band": "opus",
           "confidence": "high",
           "domains": {
-            "business": 54.83,
+            "business": 54.75,
             "economics": 53,
-            "fin_acct": 56.1,
-            "health_med": 52.4,
-            "legal": 54.8,
-            "strat_ops": 55.4
+            "fin_acct": 56,
+            "health_med": 52,
+            "legal": 55,
+            "strat_ops": 55
           },
           "index_cost_usd": 1768.4,
           "page": {
@@ -3832,17 +4172,17 @@
         },
         "low": {
           "aa_slug": "gemini-4-hydrogen-low",
-          "aai": 26.9,
+          "aai": 27.0,
           "aai_source": "aa_free",
           "band": "bulk",
           "confidence": "high",
           "domains": {
-            "business": 40.8,
-            "economics": 37.9,
-            "fin_acct": 41.2,
+            "business": 40.75,
+            "economics": 38,
+            "fin_acct": 41,
             "health_med": 39,
-            "legal": 42.4,
-            "strat_ops": 41.7
+            "legal": 42,
+            "strat_ops": 42
           },
           "index_cost_usd": 390.18,
           "page": {
@@ -3854,17 +4194,17 @@
         },
         "medium": {
           "aa_slug": "gemini-4-hydrogen-medium",
-          "aai": 41.1,
+          "aai": 41.0,
           "aai_source": "aa_free",
           "band": "sonnet",
           "confidence": "high",
           "domains": {
-            "business": 50.75,
-            "economics": 48.4,
-            "fin_acct": 51.4,
-            "health_med": 47.2,
-            "legal": 51.4,
-            "strat_ops": 51.8
+            "business": 50.5,
+            "economics": 48,
+            "fin_acct": 51,
+            "health_med": 47,
+            "legal": 51,
+            "strat_ops": 52
           },
           "index_cost_usd": 803.94,
           "page": {
@@ -3876,17 +4216,17 @@
         },
         "xhigh": {
           "aa_slug": "gemini-4-hydrogen",
-          "aai": 54.1,
+          "aai": 54.0,
           "aai_source": "aa_free",
           "band": "opus",
           "confidence": "high",
           "domains": {
-            "business": 56.88,
+            "business": 57.0,
             "economics": 55,
-            "fin_acct": 58.1,
-            "health_med": 53.3,
-            "legal": 56.7,
-            "strat_ops": 57.7
+            "fin_acct": 58,
+            "health_med": 53,
+            "legal": 57,
+            "strat_ops": 58
           },
           "index_cost_usd": 4085.72,
           "page": {
@@ -3900,7 +4240,7 @@
         }
       },
       "vendor": "google",
-      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
       "zdr_verified": true
     },
     "google/gemini-4-neon": {
@@ -3972,19 +4312,19 @@
       },
       "display_name": "Gemini 4 Neon",
       "last_seen": {
-        "aa_free": "2026-11-29",
-        "aa_omniscience": "2026-11-29",
-        "aa_page_3d": "2026-11-29",
-        "arena_chinese": "2026-11-29",
-        "arena_creative_writing": "2026-11-29",
-        "arena_french": "2026-11-29",
-        "arena_russian": "2026-11-29",
-        "arena_spanish": "2026-11-29",
-        "arena_webdev": "2026-11-29",
-        "design_arena": "2026-11-29",
-        "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29",
-        "openrouter_zdr": "2026-11-29"
+        "aa_free": "2026-12-02",
+        "aa_omniscience": "2026-12-02",
+        "aa_page_3d": "2026-12-02",
+        "arena_chinese": "2026-12-02",
+        "arena_creative_writing": "2026-12-02",
+        "arena_french": "2026-12-02",
+        "arena_russian": "2026-12-02",
+        "arena_spanish": "2026-12-02",
+        "arena_webdev": "2026-12-02",
+        "design_arena": "2026-12-02",
+        "openrouter": "2026-12-02",
+        "openrouter_key": "2026-12-02",
+        "openrouter_zdr": "2026-12-02"
       },
       "match": {
         "aa_slug": "gemini-4-neon",
@@ -4004,17 +4344,17 @@
       "variants": {
         "high": {
           "aa_slug": "gemini-4-neon-high",
-          "aai": 59.8,
+          "aai": 60.0,
           "aai_source": "aa_free",
           "band": "opus",
           "confidence": "high",
           "domains": {
-            "business": 62.35,
-            "economics": 60.6,
-            "fin_acct": 63.3,
-            "health_med": 58.7,
-            "legal": 63.3,
-            "strat_ops": 62.2
+            "business": 62.25,
+            "economics": 61,
+            "fin_acct": 63,
+            "health_med": 59,
+            "legal": 63,
+            "strat_ops": 62
           },
           "index_cost_usd": 3694.62,
           "page": {
@@ -4026,16 +4366,16 @@
         },
         "low": {
           "aa_slug": "gemini-4-neon-low",
-          "aai": 44.1,
+          "aai": 44.0,
           "aai_source": "aa_free",
           "band": "sonnet",
           "confidence": "high",
           "domains": {
-            "business": 53.77,
+            "business": 54.0,
             "economics": 51,
-            "fin_acct": 54.6,
-            "health_med": 50.7,
-            "legal": 54.5,
+            "fin_acct": 55,
+            "health_med": 51,
+            "legal": 55,
             "strat_ops": 55
           },
           "index_cost_usd": 935.64,
@@ -4048,17 +4388,17 @@
         },
         "medium": {
           "aa_slug": "gemini-4-neon-medium",
-          "aai": 54.9,
+          "aai": 55.0,
           "aai_source": "aa_free",
           "band": "opus",
           "confidence": "high",
           "domains": {
-            "business": 59.27,
-            "economics": 57.3,
-            "fin_acct": 60.2,
-            "health_med": 55.7,
-            "legal": 60.1,
-            "strat_ops": 59.5
+            "business": 59.0,
+            "economics": 57,
+            "fin_acct": 60,
+            "health_med": 56,
+            "legal": 60,
+            "strat_ops": 59
           },
           "index_cost_usd": 1865.54,
           "page": {
@@ -4070,17 +4410,17 @@
         },
         "xhigh": {
           "aa_slug": "gemini-4-neon",
-          "aai": 61.5,
+          "aai": 62.0,
           "aai_source": "aa_free",
           "band": "opus",
           "confidence": "high",
           "domains": {
-            "business": 63.65,
-            "economics": 61.9,
-            "fin_acct": 65.1,
-            "health_med": 60.1,
-            "legal": 63.8,
-            "strat_ops": 63.8
+            "business": 63.75,
+            "economics": 62,
+            "fin_acct": 65,
+            "health_med": 60,
+            "legal": 64,
+            "strat_ops": 64
           },
           "index_cost_usd": 7787.91,
           "page": {
@@ -4094,7 +4434,7 @@
         }
       },
       "vendor": "google",
-      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
       "zdr_verified": true
     },
     "google/gemma-4-26b-a4b-it": {
@@ -4105,9 +4445,9 @@
       },
       "display_name": null,
       "last_seen": {
-        "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29",
-        "openrouter_zdr": "2026-11-29"
+        "openrouter": "2026-12-02",
+        "openrouter_key": "2026-12-02",
+        "openrouter_zdr": "2026-12-02"
       },
       "match": {
         "aa_slug": "gemma-4-26b-a4b-it",
@@ -4119,14 +4459,14 @@
         "openrouter": "google/gemma-4-26b-a4b-it"
       },
       "pricing": {
-        "input": 0.1,
-        "output": 0.3,
+        "input": 0.13,
+        "output": 0.4,
         "source": "openrouter-key"
       },
       "provider": "google",
       "variants": {},
       "vendor": "google",
-      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
       "zdr_verified": true
     },
     "google/gemma-4-31b-it": {
@@ -4145,10 +4485,10 @@
       },
       "display_name": null,
       "last_seen": {
-        "eq_bench": "2026-11-29",
-        "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29",
-        "openrouter_zdr": "2026-11-29"
+        "eq_bench": "2026-12-02",
+        "openrouter": "2026-12-02",
+        "openrouter_key": "2026-12-02",
+        "openrouter_zdr": "2026-12-02"
       },
       "match": {
         "aa_slug": "gemma-4-31b-it",
@@ -4167,7 +4507,7 @@
       "provider": "google",
       "variants": {},
       "vendor": "google",
-      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
       "zdr_verified": true
     },
     "llama-swap/eldanring-winnow-e4b-q8-0-q8": {
@@ -4175,14 +4515,45 @@
       "boards": {},
       "display_name": "Winnow E4B Q8_0",
       "last_seen": {},
-      "match": {},
+      "match": {
+        "aa_slug": "eldanring-winnow-e4b-q8-0-q8",
+        "board": [
+          "llama-swap/eldanring-winnow-e4b-q8-0-q8",
+          "eldanring-winnow-e4b-q8-0-q8",
+          "eldanring-winnow-e4b-q8-0-q8"
+        ],
+        "openrouter": "llama-swap/eldanring-winnow-e4b-q8-0-q8"
+      },
       "pricing": {
         "input": 0,
         "output": 0,
         "source": "local"
       },
       "provider": "llama-swap",
-      "variants": {},
+      "variants": {
+        "low": {
+          "aa_slug": null,
+          "aai": null,
+          "aai_source": "placement",
+          "band": "bulk",
+          "confidence": "low",
+          "domains": {
+            "business": null,
+            "economics": null,
+            "fin_acct": null,
+            "health_med": null,
+            "legal": null,
+            "strat_ops": null
+          },
+          "index_cost_usd": null,
+          "page": {
+            "aa_cyber": null,
+            "healthbench": null,
+            "lcr": null,
+            "tb4": null
+          }
+        }
+      },
       "vendor": "local"
     },
     "llama-swap/protolabsai-ornith-1-5-9b-mtp-gguf-q8-0-q8": {
@@ -4190,14 +4561,45 @@
       "boards": {},
       "display_name": "Ornith 1.5 9B MTP Q8_0",
       "last_seen": {},
-      "match": {},
+      "match": {
+        "aa_slug": "protolabsai-ornith-1-5-9b-mtp-gguf-q8-0-q8",
+        "board": [
+          "llama-swap/protolabsai-ornith-1-5-9b-mtp-gguf-q8-0-q8",
+          "protolabsai-ornith-1-5-9b-mtp-gguf-q8-0-q8",
+          "protolabsai-ornith-1-5-9b-mtp-gguf-q8-0-q8"
+        ],
+        "openrouter": "llama-swap/protolabsai-ornith-1-5-9b-mtp-gguf-q8-0-q8"
+      },
       "pricing": {
         "input": 0,
         "output": 0,
         "source": "local"
       },
       "provider": "llama-swap",
-      "variants": {},
+      "variants": {
+        "low": {
+          "aa_slug": null,
+          "aai": null,
+          "aai_source": "placement",
+          "band": "bulk",
+          "confidence": "low",
+          "domains": {
+            "business": null,
+            "economics": null,
+            "fin_acct": null,
+            "health_med": null,
+            "legal": null,
+            "strat_ops": null
+          },
+          "index_cost_usd": null,
+          "page": {
+            "aa_cyber": null,
+            "healthbench": null,
+            "lcr": null,
+            "tb4": null
+          }
+        }
+      },
       "vendor": "local"
     },
     "llama-swap/unsloth-gemma-4-26b-a4b-it-gguf-ud-iq4-nl-q8": {
@@ -4205,14 +4607,45 @@
       "boards": {},
       "display_name": "Gemma 4 26B-A4B UD-IQ4_NL",
       "last_seen": {},
-      "match": {},
+      "match": {
+        "aa_slug": "unsloth-gemma-4-26b-a4b-it-gguf-ud-iq4-nl-q8",
+        "board": [
+          "llama-swap/unsloth-gemma-4-26b-a4b-it-gguf-ud-iq4-nl-q8",
+          "unsloth-gemma-4-26b-a4b-it-gguf-ud-iq4-nl-q8",
+          "unsloth-gemma-4-26b-a4b-it-gguf-ud-iq4-nl-q8"
+        ],
+        "openrouter": "llama-swap/unsloth-gemma-4-26b-a4b-it-gguf-ud-iq4-nl-q8"
+      },
       "pricing": {
         "input": 0,
         "output": 0,
         "source": "local"
       },
       "provider": "llama-swap",
-      "variants": {},
+      "variants": {
+        "low": {
+          "aa_slug": null,
+          "aai": null,
+          "aai_source": "placement",
+          "band": "haiku",
+          "confidence": "low",
+          "domains": {
+            "business": null,
+            "economics": null,
+            "fin_acct": null,
+            "health_med": null,
+            "legal": null,
+            "strat_ops": null
+          },
+          "index_cost_usd": null,
+          "page": {
+            "aa_cyber": null,
+            "healthbench": null,
+            "lcr": null,
+            "tb4": null
+          }
+        }
+      },
       "vendor": "local"
     },
     "llama-swap/unsloth-gemma-4-31b-it-qat-gguf-ud-q4-k-xl-q8": {
@@ -4220,14 +4653,45 @@
       "boards": {},
       "display_name": "Gemma 4 31B QAT UD-Q4_K_XL",
       "last_seen": {},
-      "match": {},
+      "match": {
+        "aa_slug": "unsloth-gemma-4-31b-it-qat-gguf-ud-q4-k-xl-q8",
+        "board": [
+          "llama-swap/unsloth-gemma-4-31b-it-qat-gguf-ud-q4-k-xl-q8",
+          "unsloth-gemma-4-31b-it-qat-gguf-ud-q4-k-xl-q8",
+          "unsloth-gemma-4-31b-it-qat-gguf-ud-q4-k-xl-q8"
+        ],
+        "openrouter": "llama-swap/unsloth-gemma-4-31b-it-qat-gguf-ud-q4-k-xl-q8"
+      },
       "pricing": {
         "input": 0,
         "output": 0,
         "source": "local"
       },
       "provider": "llama-swap",
-      "variants": {},
+      "variants": {
+        "low": {
+          "aa_slug": null,
+          "aai": null,
+          "aai_source": "placement",
+          "band": "haiku",
+          "confidence": "low",
+          "domains": {
+            "business": null,
+            "economics": null,
+            "fin_acct": null,
+            "health_med": null,
+            "legal": null,
+            "strat_ops": null
+          },
+          "index_cost_usd": null,
+          "page": {
+            "aa_cyber": null,
+            "healthbench": null,
+            "lcr": null,
+            "tb4": null
+          }
+        }
+      },
       "vendor": "local"
     },
     "meta/muse-glimmer-30b": {
@@ -4242,13 +4706,13 @@
         }
       },
       "cache_pricing": {
-        "read": 0.04
+        "read": 0.03
       },
       "display_name": null,
       "last_seen": {
-        "design_arena": "2026-11-29",
-        "openrouter": "2026-11-29",
-        "openrouter_zdr": "2026-11-29"
+        "design_arena": "2026-12-02",
+        "openrouter": "2026-12-02",
+        "openrouter_zdr": "2026-12-02"
       },
       "match": {
         "aa_slug": "muse-glimmer-30b",
@@ -4260,14 +4724,14 @@
         "openrouter": "meta/muse-glimmer-30b"
       },
       "pricing": {
-        "input": 0.3,
-        "output": 1.2,
+        "input": 0.25,
+        "output": 1.1,
         "source": "openrouter"
       },
       "provider": "meta",
       "variants": {},
       "vendor": "meta",
-      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
       "zdr_verified": true
     },
     "meta/muse-spark-1.3": {
@@ -4380,24 +4844,24 @@
       },
       "display_name": "Muse Spark 1.3 (max)",
       "last_seen": {
-        "aa_free": "2026-11-29",
-        "aa_page_3d": "2026-11-29",
-        "aa_page_cyber": "2026-11-29",
-        "arena_chinese": "2026-11-29",
-        "arena_creative_writing": "2026-11-29",
-        "arena_european_mean": "2026-11-29",
-        "arena_french": "2026-11-29",
-        "arena_german": "2026-11-29",
-        "arena_japanese": "2026-11-29",
-        "arena_korean": "2026-11-29",
-        "arena_lang_mean": "2026-11-29",
-        "arena_polish": "2026-11-29",
-        "arena_russian": "2026-11-29",
-        "arena_spanish": "2026-11-29",
-        "arena_webdev": "2026-11-29",
-        "design_arena": "2026-11-29",
-        "openrouter": "2026-11-29",
-        "openrouter_zdr": "2026-11-29"
+        "aa_free": "2026-12-02",
+        "aa_page_3d": "2026-12-02",
+        "aa_page_cyber": "2026-12-02",
+        "arena_chinese": "2026-12-02",
+        "arena_creative_writing": "2026-12-02",
+        "arena_european_mean": "2026-12-02",
+        "arena_french": "2026-12-02",
+        "arena_german": "2026-12-02",
+        "arena_japanese": "2026-12-02",
+        "arena_korean": "2026-12-02",
+        "arena_lang_mean": "2026-12-02",
+        "arena_polish": "2026-12-02",
+        "arena_russian": "2026-12-02",
+        "arena_spanish": "2026-12-02",
+        "arena_webdev": "2026-12-02",
+        "design_arena": "2026-12-02",
+        "openrouter": "2026-12-02",
+        "openrouter_zdr": "2026-12-02"
       },
       "match": {
         "aa_slug": "muse-spark-1-3",
@@ -4418,17 +4882,17 @@
       "variants": {
         "max": {
           "aa_slug": "muse-spark-1-3",
-          "aai": 36.6,
+          "aai": 37.0,
           "aai_source": "aa_free",
           "band": "haiku",
           "confidence": "high",
           "domains": {
-            "business": 47.8,
-            "economics": 46.9,
-            "fin_acct": 48.8,
-            "health_med": 43.6,
-            "legal": 45.2,
-            "strat_ops": 50.3
+            "business": 47.75,
+            "economics": 47,
+            "fin_acct": 49,
+            "health_med": 44,
+            "legal": 45,
+            "strat_ops": 50
           },
           "index_cost_usd": 1905.84,
           "page": {
@@ -4464,7 +4928,83 @@
         }
       },
       "vendor": "meta",
-      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
+      "zdr_verified": true
+    },
+    "meta/muse-spark-open": {
+      "aa_pricing": {
+        "input": 1.25,
+        "output": 4.25
+      },
+      "boards": {
+        "arena_webdev": {
+          "as_of": "2026-11-30",
+          "ci": 14.142080287373005,
+          "effort": "max",
+          "score": 1526.9671468743263,
+          "votes": 2038
+        },
+        "design_arena": {
+          "as_of": "2026-11-30",
+          "ci": null,
+          "effort": null,
+          "score": 1352.0,
+          "votes": null
+        }
+      },
+      "cache_pricing": {
+        "read": 0.15
+      },
+      "display_name": "Muse Spark Open",
+      "last_seen": {
+        "aa_free": "2026-12-02",
+        "arena_webdev": "2026-12-02",
+        "design_arena": "2026-12-02",
+        "openrouter": "2026-12-02",
+        "openrouter_key": "2026-12-02",
+        "openrouter_zdr": "2026-12-02"
+      },
+      "match": {
+        "aa_slug": "muse-spark-open",
+        "board": [
+          "meta/muse-spark-open",
+          "muse-spark-open",
+          "muse-spark-open"
+        ],
+        "openrouter": "meta/muse-spark-open"
+      },
+      "pricing": {
+        "input": 1.25,
+        "output": 4.25,
+        "source": "openrouter-key"
+      },
+      "provider": "meta",
+      "variants": {
+        "xhigh": {
+          "aa_slug": "muse-spark-open",
+          "aai": 25.0,
+          "aai_source": "aa_free",
+          "band": "bulk",
+          "confidence": "high",
+          "domains": {
+            "business": 41.25,
+            "economics": 40,
+            "fin_acct": 42,
+            "health_med": 39,
+            "legal": 40,
+            "strat_ops": 43
+          },
+          "index_cost_usd": 1514.13,
+          "page": {
+            "aa_cyber": null,
+            "healthbench": null,
+            "lcr": null,
+            "tb4": null
+          }
+        }
+      },
+      "vendor": "meta",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
       "zdr_verified": true
     },
     "minimax/minimax-m3": {
@@ -4584,26 +5124,26 @@
       },
       "display_name": "MiniMax-M3",
       "last_seen": {
-        "aa_free": "2026-11-29",
-        "aa_page_3d": "2026-11-29",
-        "aa_page_cyber": "2026-11-29",
-        "arena_chinese": "2026-11-29",
-        "arena_creative_writing": "2026-11-29",
-        "arena_european_mean": "2026-11-29",
-        "arena_french": "2026-11-29",
-        "arena_german": "2026-11-29",
-        "arena_japanese": "2026-11-29",
-        "arena_korean": "2026-11-29",
-        "arena_lang_mean": "2026-11-29",
-        "arena_polish": "2026-11-29",
-        "arena_russian": "2026-11-29",
-        "arena_spanish": "2026-11-29",
-        "arena_webdev": "2026-11-29",
-        "design_arena": "2026-11-29",
-        "eq_bench": "2026-11-29",
-        "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29",
-        "openrouter_zdr": "2026-11-29"
+        "aa_free": "2026-12-02",
+        "aa_page_3d": "2026-12-02",
+        "aa_page_cyber": "2026-12-02",
+        "arena_chinese": "2026-12-02",
+        "arena_creative_writing": "2026-12-02",
+        "arena_european_mean": "2026-12-02",
+        "arena_french": "2026-12-02",
+        "arena_german": "2026-12-02",
+        "arena_japanese": "2026-12-02",
+        "arena_korean": "2026-12-02",
+        "arena_lang_mean": "2026-12-02",
+        "arena_polish": "2026-12-02",
+        "arena_russian": "2026-12-02",
+        "arena_spanish": "2026-12-02",
+        "arena_webdev": "2026-12-02",
+        "design_arena": "2026-12-02",
+        "eq_bench": "2026-12-02",
+        "openrouter": "2026-12-02",
+        "openrouter_key": "2026-12-02",
+        "openrouter_zdr": "2026-12-02"
       },
       "match": {
         "aa_slug": "minimax-m3",
@@ -4628,12 +5168,12 @@
           "band": null,
           "confidence": "high",
           "domains": {
-            "business": 25.98,
-            "economics": 27.4,
-            "fin_acct": 25.1,
-            "health_med": 21.7,
-            "legal": 23.5,
-            "strat_ops": 27.9
+            "business": 26.0,
+            "economics": 27,
+            "fin_acct": 25,
+            "health_med": 22,
+            "legal": 24,
+            "strat_ops": 28
           },
           "index_cost_usd": 883.19,
           "page": {
@@ -4646,7 +5186,75 @@
         }
       },
       "vendor": "minimax",
-      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
+      "zdr_verified": true
+    },
+    "minimax/minimax-m3.1-flash": {
+      "aa_pricing": {
+        "input": 0.15,
+        "output": 0.6
+      },
+      "boards": {
+        "arena_webdev": {
+          "as_of": "2026-11-30",
+          "ci": 8.69142901675741,
+          "effort": null,
+          "score": 1581.6310218869808,
+          "votes": 6187
+        }
+      },
+      "cache_pricing": {
+        "read": 0.015
+      },
+      "display_name": "MiniMax-M3.1-Flash",
+      "last_seen": {
+        "aa_free": "2026-12-02",
+        "arena_webdev": "2026-12-02",
+        "openrouter": "2026-12-02",
+        "openrouter_key": "2026-12-02",
+        "openrouter_zdr": "2026-12-02"
+      },
+      "match": {
+        "aa_slug": "minimax-m3-1-flash",
+        "board": [
+          "minimax/minimax-m3.1-flash",
+          "minimax-m3.1-flash",
+          "minimax-m3-1-flash"
+        ],
+        "openrouter": "minimax/minimax-m3.1-flash"
+      },
+      "pricing": {
+        "input": 0.15,
+        "output": 0.6,
+        "source": "openrouter-key"
+      },
+      "provider": "minimax",
+      "variants": {
+        "single": {
+          "aa_slug": "minimax-m3-1-flash",
+          "aai": 29.0,
+          "aai_source": "aa_free",
+          "band": "haiku",
+          "confidence": "high",
+          "domains": {
+            "business": 40.0,
+            "economics": 37,
+            "fin_acct": 39,
+            "health_med": 37,
+            "legal": 33,
+            "strat_ops": 51
+          },
+          "index_cost_usd": 358.99,
+          "page": {
+            "aa_cyber": null,
+            "healthbench": null,
+            "lcr": null,
+            "tb4": null
+          }
+        }
+      },
+      "vendor": "minimax",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
       "zdr_verified": true
     },
     "moonshotai/kimi-k3": {
@@ -4766,28 +5374,28 @@
       },
       "display_name": "Kimi K3 (max)",
       "last_seen": {
-        "aa_free": "2026-11-29",
-        "aa_page_3d": "2026-11-29",
-        "aa_page_cyber": "2026-11-29",
-        "aa_page_healthbench": "2026-11-29",
-        "aa_page_lcr": "2026-11-29",
-        "arena_chinese": "2026-11-29",
-        "arena_creative_writing": "2026-11-29",
-        "arena_european_mean": "2026-11-29",
-        "arena_french": "2026-11-29",
-        "arena_german": "2026-11-29",
-        "arena_japanese": "2026-11-29",
-        "arena_korean": "2026-11-29",
-        "arena_lang_mean": "2026-11-29",
-        "arena_polish": "2026-11-29",
-        "arena_russian": "2026-11-29",
-        "arena_spanish": "2026-11-29",
-        "arena_webdev": "2026-11-29",
-        "design_arena": "2026-11-29",
-        "eq_bench": "2026-11-29",
-        "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29",
-        "openrouter_zdr": "2026-11-29"
+        "aa_free": "2026-12-02",
+        "aa_page_3d": "2026-12-02",
+        "aa_page_cyber": "2026-12-02",
+        "aa_page_healthbench": "2026-12-02",
+        "aa_page_lcr": "2026-12-02",
+        "arena_chinese": "2026-12-02",
+        "arena_creative_writing": "2026-12-02",
+        "arena_european_mean": "2026-12-02",
+        "arena_french": "2026-12-02",
+        "arena_german": "2026-12-02",
+        "arena_japanese": "2026-12-02",
+        "arena_korean": "2026-12-02",
+        "arena_lang_mean": "2026-12-02",
+        "arena_polish": "2026-12-02",
+        "arena_russian": "2026-12-02",
+        "arena_spanish": "2026-12-02",
+        "arena_webdev": "2026-12-02",
+        "design_arena": "2026-12-02",
+        "eq_bench": "2026-12-02",
+        "openrouter": "2026-12-02",
+        "openrouter_key": "2026-12-02",
+        "openrouter_zdr": "2026-12-02"
       },
       "match": {
         "aa_slug": "kimi-k3",
@@ -4807,16 +5415,16 @@
       "variants": {
         "low": {
           "aa_slug": "kimi-k3-low",
-          "aai": 17.4,
+          "aai": 17.0,
           "aai_source": "aa_free",
           "band": null,
           "confidence": "high",
           "domains": {
-            "business": 30.18,
-            "economics": 27.7,
-            "fin_acct": 28.3,
-            "health_med": 29.2,
-            "legal": 27.7,
+            "business": 30.25,
+            "economics": 28,
+            "fin_acct": 28,
+            "health_med": 29,
+            "legal": 28,
             "strat_ops": 37.0
           },
           "index_cost_usd": 1763.52,
@@ -4853,7 +5461,7 @@
         }
       },
       "vendor": "moonshotai",
-      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
       "zdr_verified": true
     },
     "nvidia/nemotron-3.5-lightning": {
@@ -4867,10 +5475,10 @@
       },
       "display_name": "Nemotron 3.5 Lightning",
       "last_seen": {
-        "aa_free": "2026-11-29",
-        "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29",
-        "openrouter_zdr": "2026-11-29"
+        "aa_free": "2026-12-02",
+        "openrouter": "2026-12-02",
+        "openrouter_key": "2026-12-02",
+        "openrouter_zdr": "2026-12-02"
       },
       "match": {
         "aa_slug": "nemotron-3-5-lightning",
@@ -4890,17 +5498,17 @@
       "variants": {
         "single": {
           "aa_slug": "nemotron-3-5-lightning",
-          "aai": 5.5,
+          "aai": 6.0,
           "aai_source": "aa_free",
           "band": null,
           "confidence": "high",
           "domains": {
             "business": 12.75,
-            "economics": 14.8,
-            "fin_acct": 14.9,
+            "economics": 15,
+            "fin_acct": 15,
             "health_med": 9.0,
-            "legal": 14.2,
-            "strat_ops": 7.1
+            "legal": 14,
+            "strat_ops": 7
           },
           "index_cost_usd": 187.29,
           "page": {
@@ -4913,7 +5521,7 @@
         }
       },
       "vendor": "nvidia",
-      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
       "zdr_verified": true
     },
     "openai/gpt-5.6-sol": {
@@ -5015,29 +5623,29 @@
         }
       },
       "cache_pricing": {
-        "read": 0.4,
-        "write": 5.0
+        "read": 0.5,
+        "write": 6.25
       },
       "display_name": "GPT-5.6 Sol (max)",
       "last_seen": {
         "aa_free": "2026-11-09",
-        "aa_page_lcr": "2026-11-29",
-        "arena_chinese": "2026-11-29",
-        "arena_creative_writing": "2026-11-29",
-        "arena_european_mean": "2026-11-29",
-        "arena_french": "2026-11-29",
-        "arena_german": "2026-11-29",
-        "arena_japanese": "2026-11-29",
-        "arena_korean": "2026-11-29",
-        "arena_lang_mean": "2026-11-29",
-        "arena_polish": "2026-11-29",
-        "arena_russian": "2026-11-29",
-        "arena_spanish": "2026-11-29",
-        "design_arena": "2026-11-29",
-        "eq_bench": "2026-11-29",
-        "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29",
-        "openrouter_zdr": "2026-11-29"
+        "aa_page_lcr": "2026-12-02",
+        "arena_chinese": "2026-12-02",
+        "arena_creative_writing": "2026-12-02",
+        "arena_european_mean": "2026-12-02",
+        "arena_french": "2026-12-02",
+        "arena_german": "2026-12-02",
+        "arena_japanese": "2026-12-02",
+        "arena_korean": "2026-12-02",
+        "arena_lang_mean": "2026-12-02",
+        "arena_polish": "2026-12-02",
+        "arena_russian": "2026-12-02",
+        "arena_spanish": "2026-12-02",
+        "design_arena": "2026-12-02",
+        "eq_bench": "2026-12-02",
+        "openrouter": "2026-12-02",
+        "openrouter_key": "2026-12-02",
+        "openrouter_zdr": "2026-12-02"
       },
       "match": {
         "aa_slug": "gpt-5-6-sol",
@@ -5049,8 +5657,8 @@
         "openrouter": "openai/gpt-5.6-sol"
       },
       "pricing": {
-        "input": 4,
-        "output": 20,
+        "input": 5,
+        "output": 30,
         "source": "openrouter-key"
       },
       "provider": "openai",
@@ -5195,7 +5803,7 @@
         }
       },
       "vendor": "openai",
-      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
       "zdr_verified": true
     },
     "openai/gpt-6-astra": {
@@ -5309,28 +5917,28 @@
       },
       "display_name": "GPT-6 Astra (max)",
       "last_seen": {
-        "aa_free": "2026-11-29",
+        "aa_free": "2026-12-02",
         "aa_omniscience": "2026-11-17",
-        "aa_page_3d": "2026-11-29",
-        "aa_page_cyber": "2026-11-29",
-        "aa_page_healthbench": "2026-11-29",
+        "aa_page_3d": "2026-12-02",
+        "aa_page_cyber": "2026-12-02",
+        "aa_page_healthbench": "2026-12-02",
         "aa_page_lcr": "2026-11-17",
-        "arena_chinese": "2026-11-29",
-        "arena_creative_writing": "2026-11-29",
-        "arena_european_mean": "2026-11-29",
-        "arena_french": "2026-11-29",
-        "arena_german": "2026-11-29",
-        "arena_japanese": "2026-11-29",
-        "arena_korean": "2026-11-29",
-        "arena_lang_mean": "2026-11-29",
-        "arena_polish": "2026-11-29",
-        "arena_russian": "2026-11-29",
-        "arena_spanish": "2026-11-29",
-        "arena_webdev": "2026-11-29",
-        "design_arena": "2026-11-29",
-        "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29",
-        "openrouter_zdr": "2026-11-29"
+        "arena_chinese": "2026-12-02",
+        "arena_creative_writing": "2026-12-02",
+        "arena_european_mean": "2026-12-02",
+        "arena_french": "2026-12-02",
+        "arena_german": "2026-12-02",
+        "arena_japanese": "2026-12-02",
+        "arena_korean": "2026-12-02",
+        "arena_lang_mean": "2026-12-02",
+        "arena_polish": "2026-12-02",
+        "arena_russian": "2026-12-02",
+        "arena_spanish": "2026-12-02",
+        "arena_webdev": "2026-12-02",
+        "design_arena": "2026-12-02",
+        "openrouter": "2026-12-02",
+        "openrouter_key": "2026-12-02",
+        "openrouter_zdr": "2026-12-02"
       },
       "match": {
         "aa_slug": "gpt-6-astra",
@@ -5350,17 +5958,17 @@
       "variants": {
         "high": {
           "aa_slug": "gpt-6-astra-high",
-          "aai": 54.9,
+          "aai": 55.0,
           "aai_source": "aa_free",
           "band": "mythos",
           "confidence": "high",
           "domains": {
-            "business": 56.03,
-            "economics": 55.7,
-            "fin_acct": 56.1,
-            "health_med": 51.6,
-            "legal": 55.1,
-            "strat_ops": 57.2
+            "business": 56.0,
+            "economics": 56,
+            "fin_acct": 56,
+            "health_med": 52,
+            "legal": 55,
+            "strat_ops": 57
           },
           "index_cost_usd": 3204.0,
           "page": {
@@ -5373,17 +5981,17 @@
         },
         "low": {
           "aa_slug": "gpt-6-astra-low",
-          "aai": 43.5,
+          "aai": 43.0,
           "aai_source": "aa_free",
           "band": "mythos",
           "confidence": "high",
           "domains": {
-            "business": 48.27,
-            "economics": 47.4,
-            "fin_acct": 48.1,
+            "business": 48.25,
+            "economics": 47,
+            "fin_acct": 48,
             "health_med": 45.0,
-            "legal": 47.7,
-            "strat_ops": 49.9
+            "legal": 48,
+            "strat_ops": 50
           },
           "index_cost_usd": 1650.75,
           "page": {
@@ -5396,16 +6004,16 @@
         },
         "max": {
           "aa_slug": "gpt-6-astra",
-          "aai": 56.9,
+          "aai": 57.0,
           "aai_source": "aa_free",
           "band": "mythos",
           "confidence": "high",
           "domains": {
-            "business": 57.05,
-            "economics": 57.2,
-            "fin_acct": 57.4,
-            "health_med": 53.7,
-            "legal": 55.6,
+            "business": 57.0,
+            "economics": 57,
+            "fin_acct": 57,
+            "health_med": 54,
+            "legal": 56,
             "strat_ops": 58.0
           },
           "index_cost_usd": 5661.18,
@@ -5421,17 +6029,17 @@
         },
         "medium": {
           "aa_slug": "gpt-6-astra-medium",
-          "aai": 51.7,
+          "aai": 52.0,
           "aai_source": "aa_free",
           "band": "mythos",
           "confidence": "high",
           "domains": {
-            "business": 53.55,
+            "business": 53.75,
             "economics": 53.0,
-            "fin_acct": 53.7,
-            "health_med": 49.6,
-            "legal": 51.8,
-            "strat_ops": 55.7
+            "fin_acct": 54,
+            "health_med": 50,
+            "legal": 52,
+            "strat_ops": 56
           },
           "index_cost_usd": 2638.29,
           "page": {
@@ -5444,17 +6052,17 @@
         },
         "xhigh": {
           "aa_slug": "gpt-6-astra-xhigh",
-          "aai": 55.4,
+          "aai": 55.0,
           "aai_source": "aa_free",
           "band": "mythos",
           "confidence": "high",
           "domains": {
-            "business": 56.8,
-            "economics": 56.8,
-            "fin_acct": 56.8,
-            "health_med": 52.7,
-            "legal": 55.7,
-            "strat_ops": 57.9
+            "business": 57.0,
+            "economics": 57,
+            "fin_acct": 57,
+            "health_med": 53,
+            "legal": 56,
+            "strat_ops": 58
           },
           "index_cost_usd": 3746.22,
           "page": {
@@ -5467,7 +6075,7 @@
         }
       },
       "vendor": "openai",
-      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
       "zdr_verified": true
     },
     "openai/gpt-6-astra-pro": {
@@ -5479,9 +6087,9 @@
       },
       "display_name": "OpenAI: GPT-6 Astra Pro",
       "last_seen": {
-        "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29",
-        "openrouter_zdr": "2026-11-29"
+        "openrouter": "2026-12-02",
+        "openrouter_key": "2026-12-02",
+        "openrouter_zdr": "2026-12-02"
       },
       "match": {
         "aa_slug": "gpt-6-astra-pro",
@@ -5500,7 +6108,7 @@
       "provider": "openai",
       "variants": {},
       "vendor": "openai",
-      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
       "zdr_verified": true
     },
     "openai/gpt-6.2-astra": {
@@ -5565,20 +6173,20 @@
       },
       "display_name": "GPT-6.2 Astra",
       "last_seen": {
-        "aa_free": "2026-11-29",
-        "aa_omniscience": "2026-11-29",
-        "aa_page_3d": "2026-11-29",
-        "aa_page_cyber": "2026-11-29",
-        "aa_page_healthbench": "2026-11-29",
-        "arena_chinese": "2026-11-29",
-        "arena_creative_writing": "2026-11-29",
-        "arena_russian": "2026-11-29",
-        "arena_spanish": "2026-11-29",
-        "arena_webdev": "2026-11-29",
-        "design_arena": "2026-11-29",
-        "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29",
-        "openrouter_zdr": "2026-11-29"
+        "aa_free": "2026-12-02",
+        "aa_omniscience": "2026-12-02",
+        "aa_page_3d": "2026-12-02",
+        "aa_page_cyber": "2026-12-02",
+        "aa_page_healthbench": "2026-12-02",
+        "arena_chinese": "2026-12-02",
+        "arena_creative_writing": "2026-12-02",
+        "arena_russian": "2026-12-02",
+        "arena_spanish": "2026-12-02",
+        "arena_webdev": "2026-12-02",
+        "design_arena": "2026-12-02",
+        "openrouter": "2026-12-02",
+        "openrouter_key": "2026-12-02",
+        "openrouter_zdr": "2026-12-02"
       },
       "match": {
         "aa_slug": "gpt-6-2-astra",
@@ -5598,17 +6206,17 @@
       "variants": {
         "high": {
           "aa_slug": "gpt-6-2-astra-high",
-          "aai": 60.3,
+          "aai": 60.0,
           "aai_source": "aa_free",
           "band": "mythos",
           "confidence": "high",
           "domains": {
-            "business": 58.7,
-            "economics": 58.1,
+            "business": 58.75,
+            "economics": 58,
             "fin_acct": 59,
-            "health_med": 54.1,
-            "legal": 56.1,
-            "strat_ops": 61.6
+            "health_med": 54,
+            "legal": 56,
+            "strat_ops": 62
           },
           "index_cost_usd": 2006.78,
           "page": {
@@ -5620,17 +6228,17 @@
         },
         "low": {
           "aa_slug": "gpt-6-2-astra-low",
-          "aai": 45.7,
+          "aai": 46.0,
           "aai_source": "aa_free",
           "band": "mythos",
           "confidence": "high",
           "domains": {
-            "business": 45.73,
-            "economics": 43.6,
-            "fin_acct": 45.1,
-            "health_med": 41.9,
-            "legal": 45.6,
-            "strat_ops": 48.6
+            "business": 46.0,
+            "economics": 44,
+            "fin_acct": 45,
+            "health_med": 42,
+            "legal": 46,
+            "strat_ops": 49
           },
           "index_cost_usd": 794.01,
           "page": {
@@ -5642,17 +6250,17 @@
         },
         "max": {
           "aa_slug": "gpt-6-2-astra",
-          "aai": 62.2,
+          "aai": 62.0,
           "aai_source": "aa_free",
           "band": "mythos",
           "confidence": "high",
           "domains": {
             "business": 61.0,
-            "economics": 61.1,
-            "fin_acct": 60.9,
+            "economics": 61,
+            "fin_acct": 61,
             "health_med": 57,
-            "legal": 58.7,
-            "strat_ops": 63.3
+            "legal": 59,
+            "strat_ops": 63
           },
           "index_cost_usd": 4530.46,
           "page": {
@@ -5671,12 +6279,12 @@
           "band": "mythos",
           "confidence": "high",
           "domains": {
-            "business": 54.33,
-            "economics": 52.8,
-            "fin_acct": 54.5,
-            "health_med": 50.2,
-            "legal": 52.7,
-            "strat_ops": 57.3
+            "business": 54.5,
+            "economics": 53,
+            "fin_acct": 55,
+            "health_med": 50,
+            "legal": 53,
+            "strat_ops": 57
           },
           "index_cost_usd": 1456.8,
           "page": {
@@ -5688,16 +6296,16 @@
         },
         "xhigh": {
           "aa_slug": "gpt-6-2-astra-xhigh",
-          "aai": 61.8,
+          "aai": 62.0,
           "aai_source": "aa_free",
           "band": "mythos",
           "confidence": "high",
           "domains": {
-            "business": 59.52,
+            "business": 59.5,
             "economics": 59,
-            "fin_acct": 60.2,
-            "health_med": 54.9,
-            "legal": 56.9,
+            "fin_acct": 60,
+            "health_med": 55,
+            "legal": 57,
             "strat_ops": 62
           },
           "index_cost_usd": 2483.62,
@@ -5710,7 +6318,225 @@
         }
       },
       "vendor": "openai",
-      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
+      "zdr_verified": true
+    },
+    "openai/gpt-6.2-sol": {
+      "aa_pricing": {
+        "input": 2,
+        "output": 10
+      },
+      "boards": {
+        "aa_3d": {
+          "as_of": "2026-11-29",
+          "ci": 28.4,
+          "effort": "max",
+          "score": 1259.2763,
+          "votes": null
+        },
+        "arena_chinese": {
+          "as_of": "2026-11-29",
+          "ci": 28.1628501761528,
+          "effort": "max",
+          "score": 1447.1889605285005,
+          "votes": 443
+        },
+        "arena_creative_writing": {
+          "as_of": "2026-11-29",
+          "ci": 18.934810528233584,
+          "effort": "max",
+          "score": 1390.0462933483896,
+          "votes": 1117
+        },
+        "arena_french": {
+          "as_of": "2026-11-29",
+          "ci": 48.57183965422632,
+          "effort": "max",
+          "score": 1440.2475210215257,
+          "votes": 161
+        },
+        "arena_russian": {
+          "as_of": "2026-11-29",
+          "ci": 18.308963873546418,
+          "effort": "max",
+          "score": 1403.4965785215627,
+          "votes": 1077
+        },
+        "arena_spanish": {
+          "as_of": "2026-11-29",
+          "ci": 46.292996828094374,
+          "effort": "max",
+          "score": 1433.58596485556,
+          "votes": 183
+        },
+        "arena_webdev": {
+          "as_of": "2026-11-29",
+          "ci": 13.84931218035672,
+          "effort": "max",
+          "score": 1754.823285761312,
+          "votes": 2336
+        },
+        "design_arena": {
+          "as_of": "2026-11-29",
+          "ci": null,
+          "effort": null,
+          "score": 1411.0,
+          "votes": null
+        }
+      },
+      "cache_pricing": {
+        "read": 0.1,
+        "write": 2.5
+      },
+      "display_name": "GPT-6.2 Sol",
+      "last_seen": {
+        "aa_free": "2026-12-02",
+        "aa_omniscience": "2026-12-02",
+        "aa_page_3d": "2026-12-02",
+        "aa_page_cyber": "2026-12-02",
+        "aa_page_healthbench": "2026-12-02",
+        "arena_chinese": "2026-12-02",
+        "arena_creative_writing": "2026-12-02",
+        "arena_french": "2026-12-02",
+        "arena_russian": "2026-12-02",
+        "arena_spanish": "2026-12-02",
+        "arena_webdev": "2026-12-02",
+        "design_arena": "2026-12-02",
+        "openrouter": "2026-12-02",
+        "openrouter_key": "2026-12-02",
+        "openrouter_zdr": "2026-12-02"
+      },
+      "match": {
+        "aa_slug": "gpt-6-2-sol",
+        "board": [
+          "openai/gpt-6.2-sol",
+          "gpt-6.2-sol",
+          "gpt-6-2-sol"
+        ],
+        "openrouter": "openai/gpt-6.2-sol"
+      },
+      "pricing": {
+        "input": 2,
+        "output": 10,
+        "source": "openrouter-key"
+      },
+      "provider": "openai",
+      "variants": {
+        "high": {
+          "aa_slug": "gpt-6-2-sol-high",
+          "aai": 55.0,
+          "aai_source": "aa_free",
+          "band": "opus",
+          "confidence": "high",
+          "domains": {
+            "business": 54.75,
+            "economics": 55,
+            "fin_acct": 55,
+            "health_med": 51,
+            "legal": 51,
+            "strat_ops": 58
+          },
+          "index_cost_usd": 552.68,
+          "page": {
+            "aa_cyber": null,
+            "healthbench": null,
+            "lcr": null,
+            "tb4": null
+          }
+        },
+        "low": {
+          "aa_slug": "gpt-6-2-sol-low",
+          "aai": 41.0,
+          "aai_source": "aa_free",
+          "band": "sonnet",
+          "confidence": "high",
+          "domains": {
+            "business": 42.75,
+            "economics": 41,
+            "fin_acct": 42,
+            "health_med": 41,
+            "legal": 40,
+            "strat_ops": 48
+          },
+          "index_cost_usd": 224.22,
+          "page": {
+            "aa_cyber": null,
+            "healthbench": null,
+            "lcr": null,
+            "tb4": null
+          }
+        },
+        "max": {
+          "aa_slug": "gpt-6-2-sol",
+          "aai": 57.0,
+          "aai_source": "aa_free",
+          "band": "opus",
+          "confidence": "high",
+          "domains": {
+            "business": 57.0,
+            "economics": 57,
+            "fin_acct": 57,
+            "health_med": 53,
+            "legal": 55,
+            "strat_ops": 59
+          },
+          "index_cost_usd": 1108.28,
+          "page": {
+            "aa_cyber": 37.7461156017968,
+            "factuality": 0.4188,
+            "healthbench": 0.5391563103957766,
+            "lcr": null,
+            "omniscience": 40.3666666666667,
+            "tb4": null
+          }
+        },
+        "medium": {
+          "aa_slug": "gpt-6-2-sol-medium",
+          "aai": 52.0,
+          "aai_source": "aa_free",
+          "band": "opus",
+          "confidence": "high",
+          "domains": {
+            "business": 52.0,
+            "economics": 51,
+            "fin_acct": 52,
+            "health_med": 48,
+            "legal": 49,
+            "strat_ops": 56
+          },
+          "index_cost_usd": 405.17,
+          "page": {
+            "aa_cyber": null,
+            "healthbench": null,
+            "lcr": null,
+            "tb4": null
+          }
+        },
+        "xhigh": {
+          "aa_slug": "gpt-6-2-sol-xhigh",
+          "aai": 56.0,
+          "aai_source": "aa_free",
+          "band": "opus",
+          "confidence": "high",
+          "domains": {
+            "business": 55.25,
+            "economics": 55,
+            "fin_acct": 55,
+            "health_med": 52,
+            "legal": 53,
+            "strat_ops": 58
+          },
+          "index_cost_usd": 698.1,
+          "page": {
+            "aa_cyber": null,
+            "healthbench": null,
+            "lcr": null,
+            "tb4": null
+          }
+        }
+      },
+      "vendor": "openai",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
       "zdr_verified": true
     },
     "qwen/qwen3.6-35b-a3b": {
@@ -5725,9 +6551,9 @@
       "display_name": "Qwen3.6 35B A3B (Reasoning)",
       "last_seen": {
         "aa_free": "2026-11-09",
-        "openrouter": "2026-11-29",
+        "openrouter": "2026-12-02",
         "openrouter_key": "2026-11-27",
-        "openrouter_zdr": "2026-11-29"
+        "openrouter_zdr": "2026-12-02"
       },
       "match": {
         "aa_slug": "qwen3-6-35b-a3b",
@@ -5793,7 +6619,7 @@
         }
       },
       "vendor": "qwen",
-      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
       "zdr_verified": true
     },
     "qwen/qwen3.8-2.4t-a95b": {
@@ -5808,10 +6634,10 @@
       "display_name": "Qwen3.8 2.4T A95B",
       "last_seen": {
         "aa_free": "2026-11-09",
-        "aa_page_cyber": "2026-11-29",
-        "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29",
-        "openrouter_zdr": "2026-11-29"
+        "aa_page_cyber": "2026-11-30",
+        "openrouter": "2026-12-02",
+        "openrouter_key": "2026-12-02",
+        "openrouter_zdr": "2026-12-02"
       },
       "match": {
         "aa_slug": "qwen3-8-2-4t-a95b",
@@ -5854,7 +6680,7 @@
         }
       },
       "vendor": "qwen",
-      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
       "zdr_verified": true
     },
     "qwen/qwen3.8-27b": {
@@ -5953,25 +6779,25 @@
       },
       "display_name": "Qwen3.8 27B (xhigh)",
       "last_seen": {
-        "aa_free": "2026-11-29",
-        "aa_omniscience": "2026-11-29",
-        "aa_page_cyber": "2026-11-29",
-        "aa_page_lcr": "2026-11-29",
-        "arena_chinese": "2026-11-29",
-        "arena_creative_writing": "2026-11-29",
-        "arena_european_mean": "2026-11-29",
-        "arena_french": "2026-11-29",
-        "arena_german": "2026-11-29",
-        "arena_japanese": "2026-11-29",
-        "arena_korean": "2026-11-29",
-        "arena_lang_mean": "2026-11-29",
-        "arena_polish": "2026-11-29",
-        "arena_russian": "2026-11-29",
-        "arena_spanish": "2026-11-29",
-        "arena_webdev": "2026-11-29",
-        "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29",
-        "openrouter_zdr": "2026-11-29"
+        "aa_free": "2026-12-02",
+        "aa_omniscience": "2026-12-02",
+        "aa_page_cyber": "2026-12-02",
+        "aa_page_lcr": "2026-12-02",
+        "arena_chinese": "2026-12-02",
+        "arena_creative_writing": "2026-12-02",
+        "arena_european_mean": "2026-12-02",
+        "arena_french": "2026-12-02",
+        "arena_german": "2026-12-02",
+        "arena_japanese": "2026-12-02",
+        "arena_korean": "2026-12-02",
+        "arena_lang_mean": "2026-12-02",
+        "arena_polish": "2026-12-02",
+        "arena_russian": "2026-12-02",
+        "arena_spanish": "2026-12-02",
+        "arena_webdev": "2026-12-02",
+        "openrouter": "2026-12-02",
+        "openrouter_key": "2026-12-02",
+        "openrouter_zdr": "2026-12-02"
       },
       "match": {
         "aa_slug": "qwen3-8-27b",
@@ -5991,17 +6817,17 @@
       "variants": {
         "low": {
           "aa_slug": "qwen3-8-27b-low",
-          "aai": 15.7,
+          "aai": 16.0,
           "aai_source": "aa_free",
           "band": null,
           "confidence": "high",
           "domains": {
-            "business": 27.85,
-            "economics": 26.5,
-            "fin_acct": 28.3,
-            "health_med": 23.2,
-            "legal": 27.4,
-            "strat_ops": 29.2
+            "business": 27.75,
+            "economics": 27,
+            "fin_acct": 28,
+            "health_med": 23,
+            "legal": 27,
+            "strat_ops": 29
           },
           "index_cost_usd": 1460.07,
           "page": {
@@ -6014,17 +6840,17 @@
         },
         "medium": {
           "aa_slug": "qwen3-8-27b-medium",
-          "aai": 17.5,
+          "aai": 18.0,
           "aai_source": "aa_free",
           "band": null,
           "confidence": "high",
           "domains": {
-            "business": 29.3,
-            "economics": 27.3,
-            "fin_acct": 29.3,
-            "health_med": 24.1,
-            "legal": 26.2,
-            "strat_ops": 34.4
+            "business": 29.0,
+            "economics": 27,
+            "fin_acct": 29,
+            "health_med": 24,
+            "legal": 26,
+            "strat_ops": 34
           },
           "index_cost_usd": 1877.91,
           "page": {
@@ -6042,12 +6868,12 @@
           "band": null,
           "confidence": "high",
           "domains": {
-            "business": 20.52,
-            "economics": 21.7,
-            "fin_acct": 22.2,
-            "health_med": 18.6,
-            "legal": 21.8,
-            "strat_ops": 16.4
+            "business": 20.5,
+            "economics": 22,
+            "fin_acct": 22,
+            "health_med": 19,
+            "legal": 22,
+            "strat_ops": 16
           },
           "index_cost_usd": 3232.04,
           "page": {
@@ -6060,16 +6886,16 @@
         },
         "xhigh": {
           "aa_slug": "qwen3-8-27b",
-          "aai": 20.1,
+          "aai": 20.0,
           "aai_source": "aa_free",
           "band": null,
           "confidence": "high",
           "domains": {
-            "business": 35.35,
-            "economics": 33.7,
-            "fin_acct": 35.5,
-            "health_med": 34.6,
-            "legal": 33.2,
+            "business": 35.5,
+            "economics": 34,
+            "fin_acct": 36,
+            "health_med": 35,
+            "legal": 33,
             "strat_ops": 39.0
           },
           "index_cost_usd": 2391.84,
@@ -6085,7 +6911,7 @@
         }
       },
       "vendor": "qwen",
-      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
       "zdr_verified": true
     },
     "x-ai/grok-4.6": {
@@ -6184,21 +7010,21 @@
       },
       "display_name": "Grok 4.6 (high)",
       "last_seen": {
-        "aa_free": "2026-11-29",
-        "arena_chinese": "2026-11-29",
-        "arena_creative_writing": "2026-11-29",
-        "arena_european_mean": "2026-11-29",
-        "arena_french": "2026-11-29",
-        "arena_german": "2026-11-29",
-        "arena_japanese": "2026-11-29",
-        "arena_korean": "2026-11-29",
-        "arena_lang_mean": "2026-11-29",
-        "arena_polish": "2026-11-29",
-        "arena_russian": "2026-11-29",
-        "arena_spanish": "2026-11-29",
-        "arena_webdev": "2026-11-29",
-        "openrouter": "2026-11-29",
-        "openrouter_zdr": "2026-11-29"
+        "aa_free": "2026-12-02",
+        "arena_chinese": "2026-12-02",
+        "arena_creative_writing": "2026-12-02",
+        "arena_european_mean": "2026-12-02",
+        "arena_french": "2026-12-02",
+        "arena_german": "2026-12-02",
+        "arena_japanese": "2026-12-02",
+        "arena_korean": "2026-12-02",
+        "arena_lang_mean": "2026-12-02",
+        "arena_polish": "2026-12-02",
+        "arena_russian": "2026-12-02",
+        "arena_spanish": "2026-12-02",
+        "arena_webdev": "2026-12-02",
+        "openrouter": "2026-12-02",
+        "openrouter_zdr": "2026-12-02"
       },
       "match": {
         "aa_slug": "grok-4-6",
@@ -6293,12 +7119,12 @@
           "band": "haiku",
           "confidence": "high",
           "domains": {
-            "business": 46.48,
+            "business": 46.5,
             "economics": 42.0,
-            "fin_acct": 47.6,
-            "health_med": 44.1,
-            "legal": 43.5,
-            "strat_ops": 52.8
+            "fin_acct": 48,
+            "health_med": 44,
+            "legal": 43,
+            "strat_ops": 53
           },
           "index_cost_usd": 3391.75,
           "page": {
@@ -6311,7 +7137,7 @@
         }
       },
       "vendor": "x-ai",
-      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
       "zdr_verified": true
     },
     "z-ai/glm-5.2": {
@@ -6425,23 +7251,23 @@
       "display_name": "GLM-5.2 (max)",
       "last_seen": {
         "aa_free": "2026-11-09",
-        "arena_chinese": "2026-11-29",
-        "arena_creative_writing": "2026-11-29",
-        "arena_european_mean": "2026-11-29",
-        "arena_french": "2026-11-29",
-        "arena_german": "2026-11-29",
-        "arena_japanese": "2026-11-29",
-        "arena_korean": "2026-11-29",
-        "arena_lang_mean": "2026-11-29",
-        "arena_polish": "2026-11-29",
-        "arena_russian": "2026-11-29",
-        "arena_spanish": "2026-11-29",
-        "arena_webdev": "2026-11-29",
-        "design_arena": "2026-11-29",
-        "eq_bench": "2026-11-29",
-        "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29",
-        "openrouter_zdr": "2026-11-29"
+        "arena_chinese": "2026-12-02",
+        "arena_creative_writing": "2026-12-02",
+        "arena_european_mean": "2026-12-02",
+        "arena_french": "2026-12-02",
+        "arena_german": "2026-12-02",
+        "arena_japanese": "2026-12-02",
+        "arena_korean": "2026-12-02",
+        "arena_lang_mean": "2026-12-02",
+        "arena_polish": "2026-12-02",
+        "arena_russian": "2026-12-02",
+        "arena_spanish": "2026-12-02",
+        "arena_webdev": "2026-12-02",
+        "design_arena": "2026-12-02",
+        "eq_bench": "2026-12-02",
+        "openrouter": "2026-12-02",
+        "openrouter_key": "2026-12-02",
+        "openrouter_zdr": "2026-12-02"
       },
       "match": {
         "aa_slug": "glm-5-2",
@@ -6507,7 +7333,7 @@
         }
       },
       "vendor": "z-ai",
-      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
       "zdr_verified": true
     },
     "z-ai/glm-5.3": {
@@ -6609,31 +7435,31 @@
         }
       },
       "cache_pricing": {
-        "read": 0.1
+        "read": 0.13
       },
       "display_name": "GLM-5.3 (max)",
       "last_seen": {
-        "aa_free": "2026-11-29",
-        "aa_omniscience": "2026-11-29",
-        "aa_page_3d": "2026-11-29",
-        "aa_page_cyber": "2026-11-29",
-        "aa_page_healthbench": "2026-11-29",
-        "aa_page_lcr": "2026-11-29",
-        "arena_chinese": "2026-11-29",
-        "arena_creative_writing": "2026-11-29",
-        "arena_european_mean": "2026-11-29",
-        "arena_french": "2026-11-29",
-        "arena_german": "2026-11-29",
-        "arena_japanese": "2026-11-29",
-        "arena_korean": "2026-11-29",
-        "arena_lang_mean": "2026-11-29",
-        "arena_polish": "2026-11-29",
-        "arena_russian": "2026-11-29",
-        "arena_spanish": "2026-11-29",
-        "arena_webdev": "2026-11-29",
-        "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29",
-        "openrouter_zdr": "2026-11-29"
+        "aa_free": "2026-12-02",
+        "aa_omniscience": "2026-12-01",
+        "aa_page_3d": "2026-12-02",
+        "aa_page_cyber": "2026-12-02",
+        "aa_page_healthbench": "2026-12-02",
+        "aa_page_lcr": "2026-12-01",
+        "arena_chinese": "2026-12-02",
+        "arena_creative_writing": "2026-12-02",
+        "arena_european_mean": "2026-12-02",
+        "arena_french": "2026-12-02",
+        "arena_german": "2026-12-02",
+        "arena_japanese": "2026-12-02",
+        "arena_korean": "2026-12-02",
+        "arena_lang_mean": "2026-12-02",
+        "arena_polish": "2026-12-02",
+        "arena_russian": "2026-12-02",
+        "arena_spanish": "2026-12-02",
+        "arena_webdev": "2026-12-02",
+        "openrouter": "2026-12-02",
+        "openrouter_key": "2026-12-02",
+        "openrouter_zdr": "2026-12-02"
       },
       "match": {
         "aa_slug": "glm-5-3",
@@ -6645,24 +7471,24 @@
         "openrouter": "z-ai/glm-5.3"
       },
       "pricing": {
-        "input": 0.5,
-        "output": 3.5,
+        "input": 0.7,
+        "output": 2.2,
         "source": "openrouter-key"
       },
       "provider": "z-ai",
       "variants": {
         "low": {
           "aa_slug": "glm-5-3-low",
-          "aai": 23.1,
+          "aai": 23.0,
           "aai_source": "aa_free",
           "band": "bulk",
           "confidence": "high",
           "domains": {
-            "business": 31.38,
-            "economics": 28.6,
-            "fin_acct": 31.2,
+            "business": 31.5,
+            "economics": 29,
+            "fin_acct": 31,
             "health_med": 31.0,
-            "legal": 27.7,
+            "legal": 28,
             "strat_ops": 38.0
           },
           "index_cost_usd": 1218.55,
@@ -6676,17 +7502,17 @@
         },
         "max": {
           "aa_slug": "glm-5-3",
-          "aai": 31.6,
+          "aai": 32.0,
           "aai_source": "aa_free",
           "band": "haiku",
           "confidence": "high",
           "domains": {
-            "business": 40.65,
-            "economics": 37.3,
-            "fin_acct": 42.1,
-            "health_med": 39.3,
-            "legal": 35.8,
-            "strat_ops": 47.4
+            "business": 40.5,
+            "economics": 37,
+            "fin_acct": 42,
+            "health_med": 39,
+            "legal": 36,
+            "strat_ops": 47
           },
           "index_cost_usd": 3495.62,
           "page": {
@@ -6701,7 +7527,7 @@
         }
       },
       "vendor": "z-ai",
-      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
       "zdr_verified": true
     },
     "z-ai/glm-5.3-flash": {
@@ -6803,28 +7629,28 @@
         }
       },
       "cache_pricing": {
-        "read": 0.02
+        "read": 0.03
       },
       "display_name": "GLM-5.3-Flash",
       "last_seen": {
-        "aa_free": "2026-11-29",
-        "aa_page_3d": "2026-11-29",
-        "aa_page_cyber": "2026-11-29",
-        "arena_chinese": "2026-11-29",
-        "arena_creative_writing": "2026-11-29",
-        "arena_european_mean": "2026-11-29",
-        "arena_french": "2026-11-29",
-        "arena_german": "2026-11-29",
-        "arena_japanese": "2026-11-29",
-        "arena_korean": "2026-11-29",
-        "arena_lang_mean": "2026-11-29",
-        "arena_polish": "2026-11-29",
-        "arena_russian": "2026-11-29",
-        "arena_spanish": "2026-11-29",
-        "arena_webdev": "2026-11-29",
-        "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29",
-        "openrouter_zdr": "2026-11-29"
+        "aa_free": "2026-12-02",
+        "aa_page_3d": "2026-12-02",
+        "aa_page_cyber": "2026-12-02",
+        "arena_chinese": "2026-12-02",
+        "arena_creative_writing": "2026-12-02",
+        "arena_european_mean": "2026-12-02",
+        "arena_french": "2026-12-02",
+        "arena_german": "2026-12-02",
+        "arena_japanese": "2026-12-02",
+        "arena_korean": "2026-12-02",
+        "arena_lang_mean": "2026-12-02",
+        "arena_polish": "2026-12-02",
+        "arena_russian": "2026-12-02",
+        "arena_spanish": "2026-12-02",
+        "arena_webdev": "2026-12-02",
+        "openrouter": "2026-12-02",
+        "openrouter_key": "2026-12-02",
+        "openrouter_zdr": "2026-12-02"
       },
       "match": {
         "aa_slug": "glm-5-3-flash",
@@ -6836,25 +7662,25 @@
         "openrouter": "z-ai/glm-5.3-flash"
       },
       "pricing": {
-        "input": 0.105,
-        "output": 0.34,
+        "input": 0.15,
+        "output": 0.5,
         "source": "openrouter-key"
       },
       "provider": "z-ai",
       "variants": {
         "max": {
           "aa_slug": "glm-5-3-flash",
-          "aai": 27.7,
+          "aai": 28.0,
           "aai_source": "aa_free",
           "band": "bulk",
           "confidence": "high",
           "domains": {
-            "business": 38.35,
-            "economics": 35.3,
-            "fin_acct": 38.8,
-            "health_med": 36.6,
-            "legal": 34.8,
-            "strat_ops": 44.5
+            "business": 38.5,
+            "economics": 35,
+            "fin_acct": 39,
+            "health_med": 37,
+            "legal": 35,
+            "strat_ops": 45
           },
           "index_cost_usd": 377.94,
           "page": {
@@ -6889,7 +7715,7 @@
         }
       },
       "vendor": "z-ai",
-      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
       "zdr_verified": true
     },
     "~openai/gpt-astra-latest": {
@@ -6897,9 +7723,9 @@
       "boards": {},
       "display_name": null,
       "last_seen": {
-        "openrouter": "2026-11-29",
-        "openrouter_key": "2026-11-29",
-        "openrouter_zdr": "2026-11-29"
+        "openrouter": "2026-12-02",
+        "openrouter_key": "2026-12-02",
+        "openrouter_zdr": "2026-12-02"
       },
       "match": {
         "aa_slug": "gpt-astra-latest",
@@ -6918,7 +7744,65 @@
       "provider": "~openai",
       "variants": {},
       "vendor": "~openai",
-      "zdr_checked_at": "2026-11-29T20:21:47Z",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
+      "zdr_verified": false
+    },
+    "~openai/gpt-sol-latest": {
+      "aa_pricing": null,
+      "boards": {},
+      "display_name": null,
+      "last_seen": {
+        "openrouter": "2026-12-02",
+        "openrouter_key": "2026-12-02",
+        "openrouter_zdr": "2026-12-02"
+      },
+      "match": {
+        "aa_slug": "gpt-sol-latest",
+        "board": [
+          "~openai/gpt-sol-latest",
+          "gpt-sol-latest",
+          "gpt-sol-latest"
+        ],
+        "openrouter": "~openai/gpt-sol-latest"
+      },
+      "pricing": {
+        "input": 2,
+        "output": 10,
+        "source": "openrouter-key"
+      },
+      "provider": "~openai",
+      "variants": {},
+      "vendor": "~openai",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
+      "zdr_verified": false
+    },
+    "~z-ai/glm-latest": {
+      "aa_pricing": null,
+      "boards": {},
+      "display_name": null,
+      "last_seen": {
+        "openrouter": "2026-12-02",
+        "openrouter_key": "2026-12-02",
+        "openrouter_zdr": "2026-12-02"
+      },
+      "match": {
+        "aa_slug": "glm-latest",
+        "board": [
+          "~z-ai/glm-latest",
+          "glm-latest",
+          "glm-latest"
+        ],
+        "openrouter": "~z-ai/glm-latest"
+      },
+      "pricing": {
+        "input": 0.7,
+        "output": 2.2,
+        "source": "openrouter-key"
+      },
+      "provider": "~z-ai",
+      "variants": {},
+      "vendor": "~z-ai",
+      "zdr_checked_at": "2026-12-02T23:00:10Z",
       "zdr_verified": false
     }
   },
@@ -7348,35 +8232,35 @@
       "url": "https://artificialanalysis.ai/api/v2/data/llms/models"
     },
     "aa_free": {
-      "as_of": "2026-11-29",
+      "as_of": "2026-12-02",
       "error": null,
       "fetch": "GET ?page=N with x-api-key header until pagination.has_more is false; AAI, index cost, domain indexes, pricing; effort from slug or name",
       "fetched_by": "lama-pc-01",
-      "matched": 22,
+      "matched": 26,
       "name": "aa_free",
       "row_minimum": 600,
-      "rows": 158,
+      "rows": 161,
       "status": "ok",
       "url": "https://artificialanalysis.ai/api/v2/language/models/free"
     },
     "aa_omniscience": {
-      "as_of": "2026-11-29",
+      "as_of": "2026-12-02",
       "error": null,
       "fetch": "one GET; embedded omniscience and hallucinationRate (stored as factuality)",
       "fetched_by": "lama-pc-01",
       "matched": 11,
       "name": "aa_omniscience",
       "row_minimum": 17,
-      "rows": 28,
+      "rows": 29,
       "status": "ok",
       "url": "https://artificialanalysis.ai/evaluations/omniscience"
     },
     "aa_page_3d": {
-      "as_of": "2026-11-29",
+      "as_of": "2026-12-02",
       "error": null,
       "fetch": "one GET; aa3dElo plus its 95% interval, board aa_3d",
       "fetched_by": "lama-pc-01",
-      "matched": 16,
+      "matched": 18,
       "name": "aa_page_3d",
       "row_minimum": 15,
       "rows": 30,
@@ -7384,7 +8268,7 @@
       "url": "https://artificialanalysis.ai/evaluations/aa-3d"
     },
     "aa_page_cyber": {
-      "as_of": "2026-11-29",
+      "as_of": "2026-12-02",
       "error": null,
       "fetch": "one GET; embedded cyberIndex (aa_cyber) per model record",
       "fetched_by": "lama-pc-01",
@@ -7396,11 +8280,11 @@
       "url": "https://artificialanalysis.ai/evaluations/artificial-analysis-cyber-index"
     },
     "aa_page_healthbench": {
-      "as_of": "2026-11-29",
+      "as_of": "2026-12-02",
       "error": null,
       "fetch": "one GET; embedded healthbench per model record",
       "fetched_by": "lama-pc-01",
-      "matched": 11,
+      "matched": 13,
       "name": "aa_page_healthbench",
       "row_minimum": 8,
       "rows": 17,
@@ -7408,7 +8292,7 @@
       "url": "https://artificialanalysis.ai/evaluations/healthbench"
     },
     "aa_page_lcr": {
-      "as_of": "2026-11-29",
+      "as_of": "2026-12-02",
       "error": null,
       "fetch": "one GET; embedded fields terminalBench40 (tb4) and lcr per model record",
       "fetched_by": "lama-pc-01",
@@ -7420,11 +8304,11 @@
       "url": "https://artificialanalysis.ai/evaluations/artificial-analysis-long-context-reasoning"
     },
     "arena_chinese": {
-      "as_of": "2026-11-29",
+      "as_of": "2026-12-02",
       "error": null,
       "fetch": null,
       "fetched_by": "lama-pc-01",
-      "matched": 24,
+      "matched": 26,
       "name": "arena_chinese",
       "row_minimum": 236,
       "rows": 399,
@@ -7432,11 +8316,11 @@
       "url": "https://datasets-server.huggingface.co/rows?dataset=lmarena-ai/leaderboard-dataset&split=latest&config=text"
     },
     "arena_creative_writing": {
-      "as_of": "2026-11-29",
+      "as_of": "2026-12-02",
       "error": null,
       "fetch": null,
       "fetched_by": "lama-pc-01",
-      "matched": 24,
+      "matched": 26,
       "name": "arena_creative_writing",
       "row_minimum": 250,
       "rows": 425,
@@ -7444,11 +8328,11 @@
       "url": "https://datasets-server.huggingface.co/rows?dataset=lmarena-ai/leaderboard-dataset&split=latest&config=text"
     },
     "arena_european_mean": {
-      "as_of": "2026-11-29",
+      "as_of": "2026-12-02",
       "error": null,
       "fetch": "mean of French, German, Spanish, Polish, Russian Arena boards",
       "fetched_by": "lama-pc-01",
-      "matched": 19,
+      "matched": 20,
       "name": "arena_european_mean",
       "row_minimum": 100,
       "rows": 221,
@@ -7456,11 +8340,11 @@
       "url": null
     },
     "arena_french": {
-      "as_of": "2026-11-29",
+      "as_of": "2026-12-02",
       "error": null,
       "fetch": null,
       "fetched_by": "lama-pc-01",
-      "matched": 22,
+      "matched": 24,
       "name": "arena_french",
       "row_minimum": 180,
       "rows": 306,
@@ -7468,11 +8352,11 @@
       "url": "https://datasets-server.huggingface.co/rows?dataset=lmarena-ai/leaderboard-dataset&split=latest&config=text"
     },
     "arena_german": {
-      "as_of": "2026-11-29",
+      "as_of": "2026-12-02",
       "error": null,
       "fetch": null,
       "fetched_by": "lama-pc-01",
-      "matched": 19,
+      "matched": 20,
       "name": "arena_german",
       "row_minimum": 190,
       "rows": 321,
@@ -7480,11 +8364,11 @@
       "url": "https://datasets-server.huggingface.co/rows?dataset=lmarena-ai/leaderboard-dataset&split=latest&config=text"
     },
     "arena_japanese": {
-      "as_of": "2026-11-29",
+      "as_of": "2026-12-02",
       "error": null,
       "fetch": null,
       "fetched_by": "lama-pc-01",
-      "matched": 19,
+      "matched": 20,
       "name": "arena_japanese",
       "row_minimum": 170,
       "rows": 288,
@@ -7492,11 +8376,11 @@
       "url": "https://datasets-server.huggingface.co/rows?dataset=lmarena-ai/leaderboard-dataset&split=latest&config=text"
     },
     "arena_korean": {
-      "as_of": "2026-11-29",
+      "as_of": "2026-12-02",
       "error": null,
       "fetch": null,
       "fetched_by": "lama-pc-01",
-      "matched": 19,
+      "matched": 20,
       "name": "arena_korean",
       "row_minimum": 170,
       "rows": 289,
@@ -7504,11 +8388,11 @@
       "url": "https://datasets-server.huggingface.co/rows?dataset=lmarena-ai/leaderboard-dataset&split=latest&config=text"
     },
     "arena_lang_mean": {
-      "as_of": "2026-11-29",
+      "as_of": "2026-12-02",
       "error": null,
       "fetch": "mean of the cached Arena language boards (at least 5 present)",
       "fetched_by": "lama-pc-01",
-      "matched": 19,
+      "matched": 20,
       "name": "arena_lang_mean",
       "row_minimum": 100,
       "rows": 300,
@@ -7516,11 +8400,11 @@
       "url": null
     },
     "arena_polish": {
-      "as_of": "2026-11-29",
+      "as_of": "2026-12-02",
       "error": null,
       "fetch": null,
       "fetched_by": "lama-pc-01",
-      "matched": 19,
+      "matched": 20,
       "name": "arena_polish",
       "row_minimum": 145,
       "rows": 243,
@@ -7528,11 +8412,11 @@
       "url": "https://datasets-server.huggingface.co/rows?dataset=lmarena-ai/leaderboard-dataset&split=latest&config=text"
     },
     "arena_russian": {
-      "as_of": "2026-11-29",
+      "as_of": "2026-12-02",
       "error": null,
       "fetch": null,
       "fetched_by": "lama-pc-01",
-      "matched": 24,
+      "matched": 26,
       "name": "arena_russian",
       "row_minimum": 230,
       "rows": 391,
@@ -7540,11 +8424,11 @@
       "url": "https://datasets-server.huggingface.co/rows?dataset=lmarena-ai/leaderboard-dataset&split=latest&config=text"
     },
     "arena_spanish": {
-      "as_of": "2026-11-29",
+      "as_of": "2026-12-02",
       "error": null,
       "fetch": null,
       "fetched_by": "lama-pc-01",
-      "matched": 23,
+      "matched": 25,
       "name": "arena_spanish",
       "row_minimum": 180,
       "rows": 309,
@@ -7552,11 +8436,11 @@
       "url": "https://datasets-server.huggingface.co/rows?dataset=lmarena-ai/leaderboard-dataset&split=latest&config=text"
     },
     "arena_webdev": {
-      "as_of": "2026-11-29",
+      "as_of": "2026-12-02",
       "error": null,
       "fetch": null,
       "fetched_by": "lama-pc-01",
-      "matched": 23,
+      "matched": 27,
       "name": "arena_webdev",
       "row_minimum": 90,
       "rows": 161,
@@ -7564,7 +8448,7 @@
       "url": "https://datasets-server.huggingface.co/rows?dataset=lmarena-ai/leaderboard-dataset&split=latest&config=webdev"
     },
     "claude_roster": {
-      "as_of": "2026-11-29",
+      "as_of": "2026-12-02",
       "error": null,
       "fetch": "candidates: old roster + additionalModelOptionsCache + overrides.*.probe; truth: claude -p probe",
       "fetched_by": "lama-pc-01",
@@ -7585,23 +8469,23 @@
       "url": "https://deepswe.datacurve.ai/"
     },
     "design_arena": {
-      "as_of": "2026-11-29",
+      "as_of": "2026-12-02",
       "error": null,
       "fetch": "POST {arenaType:models, category:website}; .data[] {modelId, elo}",
       "fetched_by": "lama-pc-01",
-      "matched": 25,
+      "matched": 28,
       "name": "design_arena",
       "row_minimum": 40,
-      "rows": 208,
+      "rows": 212,
       "status": "ok",
       "url": "https://www.designarena.ai/api/leaderboard"
     },
     "eq_bench": {
-      "as_of": "2026-11-29",
+      "as_of": "2026-12-02",
       "error": null,
       "fetch": "GET; strip 'const EQBENCH4_DATA = ' and trailing ';'; .models[] {model, elo}",
       "fetched_by": "lama-pc-01",
-      "matched": 9,
+      "matched": 10,
       "name": "eq_bench",
       "row_minimum": 24,
       "rows": 32,
@@ -7609,52 +8493,52 @@
       "url": "https://eqbench.com/eqbench4/eqbench4_data.js"
     },
     "openrouter": {
-      "as_of": "2026-11-29",
+      "as_of": "2026-12-02",
       "error": null,
       "fetch": "GET; .data[].pricing USD per token x1e6; negative = alias sentinel, skipped",
       "fetched_by": "lama-pc-01",
-      "matched": 37,
+      "matched": 43,
       "name": "openrouter",
       "row_minimum": 275,
-      "rows": 466,
+      "rows": 457,
       "status": "ok",
       "url": "https://openrouter.ai/api/v1/models"
     },
     "openrouter_key": {
-      "as_of": "2026-11-29",
+      "as_of": "2026-12-02",
       "error": null,
       "fetch": "local read; openrouter.models[].cost input/output, the price this key pays",
       "fetched_by": "lama-pc-01",
-      "matched": 31,
+      "matched": 37,
       "name": "openrouter_key",
       "row_minimum": 72,
-      "rows": 271,
+      "rows": 260,
       "status": "ok",
       "url": "file://~/.pi/agent/models-store.json"
     },
     "openrouter_zdr": {
-      "as_of": "2026-11-29",
+      "as_of": "2026-12-02",
       "error": null,
       "fetch": "GET, no key; .data[] ZDR endpoints; a model with at least one endpoint is zdr_verified true, else false; zdr_checked_at is the fetch time; cache_pricing is the input_cache_read and input_cache_write of the endpoint priced like the registry price",
       "fetched_by": "lama-pc-01",
-      "matched": 37,
+      "matched": 43,
       "name": "openrouter_zdr",
       "row_minimum": 300,
-      "rows": 361,
+      "rows": 365,
       "status": "ok",
       "url": "https://openrouter.ai/api/v1/endpoints/zdr"
     },
     "pi_roster": {
-      "as_of": "2026-11-29",
+      "as_of": "2026-12-02",
       "error": null,
       "fetch": "enabledModels[] intersected with openrouter.models[].id (pi-zdr); enabledModels alone (pi-enabled)",
       "fetched_by": "lama-pc-01",
-      "matched": 17,
+      "matched": 15,
       "name": "Pi enabledModels and models-store",
-      "rows": 287,
+      "rows": 276,
       "status": "ok",
       "url": "file://~/.pi/agent/{settings,models-store}.json"
     }
   },
-  "updated_at": "2026-11-29T17:00:09Z"
+  "updated_at": "2026-12-02T23:00:09Z"
 }
