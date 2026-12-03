@@ -95,7 +95,7 @@ _run_preflight() {
 
 _read_receipts() {
 	_gate_file="$_state_dir/gate.json"
-	_probe_file="$HOME/.agents/.local/state/vcs-workflow/compat-probe.json"
+	_probe_file="${XDG_STATE_HOME:-$HOME/.local/state}/agents/vcs-workflow/compat-probe.json"
 	_gate_json='null'
 	[ -f "$_gate_file" ] && _gate_json=$(cat "$_gate_file")
 	_probe_verdict='missing'

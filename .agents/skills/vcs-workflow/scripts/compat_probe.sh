@@ -13,7 +13,7 @@
 # pass vacuously because the binary is gone.
 #
 # Receipt: vcs-compat-probe/2 JSON at
-#   ~/.agents/.local/state/vcs-workflow/compat-probe.json
+#   ~/.local/state/agents/vcs-workflow/compat-probe.json
 # written via temp file + mv.  Runs standalone, from a pitchfork cron,
 # or on demand; preflight reads the receipt's mtime rather than
 # re-running this.
@@ -22,7 +22,7 @@
 
 set -o nounset
 
-OUT_DIR="$HOME/.agents/.local/state/vcs-workflow"
+OUT_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/agents/vcs-workflow"
 OUT="$OUT_DIR/compat-probe.json"
 PASSED=0
 FAILED=''

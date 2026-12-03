@@ -270,7 +270,7 @@ assert_schema() {
 }
 
 @test "contract: the probe writes a vcs-compat-probe/2 receipt" {
-	local receipt="$HOME/.agents/.local/state/vcs-workflow/compat-probe.json"
+	local receipt="$HOME/.local/state/agents/vcs-workflow/compat-probe.json"
 
 	run --separate-stderr env PATH="$(path_without gh)" "$SCRIPTS/compat_probe.sh"
 	[ "$status" -eq 0 ]

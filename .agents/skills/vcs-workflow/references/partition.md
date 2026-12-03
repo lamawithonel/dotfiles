@@ -5,7 +5,7 @@ multi-concern single file has no auto-path -- it goes to a human.
 This file carries the procedure, the receipt it lands in, and the
 reason the sub-file classifier is deferred rather than shipped; the
 classifier's own design constraints live in
-`~/.agents/.local/share/research/vcs-workflow/design-decisions-final.md`,
+`~/.local/share/agents/research/vcs-workflow/design-decisions-final.md`,
 section 8.2 (R3).
 
 ## v1 procedure -- file grain

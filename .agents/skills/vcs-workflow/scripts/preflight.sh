@@ -222,7 +222,7 @@ _store=$(cat "$_primary/.jj/repo/config-id" 2> /dev/null) || _store='unknown'
 
 # Compat-probe receipt: accelerator only (R6); warn, never fail.
 _probe='missing'
-_probe_file="$HOME/.agents/.local/state/vcs-workflow/compat-probe.json"
+_probe_file="${XDG_STATE_HOME:-$HOME/.local/state}/agents/vcs-workflow/compat-probe.json"
 if [ -f "$_probe_file" ]; then
 	if [ -n "$(find "$_probe_file" -mtime -7 2> /dev/null)" ]; then
 		_probe='ok'

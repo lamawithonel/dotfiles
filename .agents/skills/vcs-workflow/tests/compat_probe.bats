@@ -10,7 +10,7 @@ load test_helper
 run_probe() {
 	local nobin
 	nobin="$(path_without "${1:-gh}")"
-	RECEIPT="$HOME/.agents/.local/state/vcs-workflow/compat-probe.json"
+	RECEIPT="$HOME/.local/state/agents/vcs-workflow/compat-probe.json"
 	run --separate-stderr env PATH="$nobin" "$SCRIPTS/compat_probe.sh"
 }
 
@@ -80,18 +80,18 @@ assert_not_failed() {
 @test "compat_probe: an unwritable receipt directory is reported, not passed over" {
 	# A regular file where the state directory belongs: mkdir -p fails,
 	# so no receipt can be written and the probe must say so.
-	mkdir -p "$HOME/.agents/.local/state"
-	: > "$HOME/.agents/.local/state/vcs-workflow"
+	mkdir -p "$HOME/.local/state/agents"
+	: > "$HOME/.local/state/agents/vcs-workflow"
 	run_probe
 	[ "$status" -eq 1 ]
 	[[ "$output" == PROBE-FAIL* ]]
-	[ -f "$HOME/.agents/.local/state/vcs-workflow" ]
+	[ -f "$HOME/.local/state/agents/vcs-workflow" ]
 }
 
 @test "compat_probe: a receipt that cannot be written is reported, not passed over" {
 	# A read-only state directory: the temp file cannot be created, so
 	# the stale receipt must survive untouched and unannounced.
-	local dir="$HOME/.agents/.local/state/vcs-workflow"
+	local dir="$HOME/.local/state/agents/vcs-workflow"
 	mkdir -p "$dir"
 	printf 'stale\n' > "$dir/compat-probe.json"
 	chmod 500 "$dir"
@@ -107,7 +107,7 @@ assert_not_failed() {
 	local cfg="$BATS_TEST_TMPDIR/caller-config" nobin
 	nobin="$(path_without gh)"
 	mkdir -p "$cfg"
-	RECEIPT="$HOME/.agents/.local/state/vcs-workflow/compat-probe.json"
+	RECEIPT="$HOME/.local/state/agents/vcs-workflow/compat-probe.json"
 	run --separate-stderr env PATH="$nobin" XDG_CONFIG_HOME="$cfg" \
 		"$SCRIPTS/compat_probe.sh"
 	[ "$status" -eq 0 ]
@@ -145,7 +145,7 @@ assert_not_failed() {
 		exec '$(command -v jj)' "\$@"
 	EOF
 	chmod 755 "$nobin/jj"
-	RECEIPT="$HOME/.agents/.local/state/vcs-workflow/compat-probe.json"
+	RECEIPT="$HOME/.local/state/agents/vcs-workflow/compat-probe.json"
 	run --separate-stderr env PATH="$nobin" TMPDIR="$fake" "$SCRIPTS/compat_probe.sh"
 	[ "$status" -eq 1 ]
 	assert_failed tmp-store-init revset-conflicts revset-description-substring \

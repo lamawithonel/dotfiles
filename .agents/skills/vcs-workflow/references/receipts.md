@@ -209,7 +209,7 @@ exit               see below -- meaning depends on mode
 
 ## vcs-compat-probe/2
 
-Path: `~/.agents/.local/state/vcs-workflow/compat-probe.json`
+Path: `~/.local/state/agents/vcs-workflow/compat-probe.json`
 (host-level, not repo-level -- toolchain drift is a property of the
 machine).  Written to a temp file and `mv`d into place.
 Emitted by: `scripts/compat_probe.sh` (no arguments).

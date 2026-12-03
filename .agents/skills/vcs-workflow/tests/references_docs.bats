@@ -192,9 +192,9 @@ flat() {
 	d="$(fx_colocated sn)"
 	env -C "$d" git config --local vcs-workflow.level standard
 	# A fresh probe receipt, so the run reports probe=ok.
-	mkdir -p "$HOME/.agents/.local/state/vcs-workflow"
+	mkdir -p "$HOME/.local/state/agents/vcs-workflow"
 	printf '{"verdict":"green"}\n' \
-		> "$HOME/.agents/.local/state/vcs-workflow/compat-probe.json"
+		> "$HOME/.local/state/agents/vcs-workflow/compat-probe.json"
 	run env -C "$d" "$SCRIPTS/preflight.sh"
 	[ "$status" -eq 0 ]
 	assert_repo_config_isolated "$d"
