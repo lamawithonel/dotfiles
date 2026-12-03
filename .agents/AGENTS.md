@@ -14,6 +14,9 @@ requests otherwise:
 - Create a session temporary directory at session start or if the session
   was resumed-- either `$TMPDIR/<session-id>` or `/tmp/<session-id>` if
   `$TMPDIR` is unset.  Remember the expanded path and hard-code it when used.
+- Create each temporary file with `mktemp -p DIR name.XXXXXX` inside that
+  session directory.  Sessions and workers share one `$TMPDIR`, so a
+  fixed name collides.
 
 ## Role Classes
 
@@ -143,6 +146,15 @@ If the project already uses them and they cannot be safely git-ignored,
 add the next deepest level that can be safely added, for example,
 `.local/state/` if it is unused or `.local/state/<slug>/` if
 `.local/state/` is used.
+
+The harness configuration directories are not projects.  In `~/.agents`,
+`~/.claude`, `~/.pi`, `~/.hermes`, and every directory beneath them, use
+the home XDG directories: `~/.local/share/agents/` for data,
+`~/.local/state/agents/` for state, and `~/.cache/agents/` for temporary
+files.  A session rooted in one of them keeps its journal in
+`~/.local/state/agents/journal/` and its scratchpad in
+`~/.cache/agents/`.  Never create `.local/`, `.cache/`, or any other
+project-level XDG-style directory there.
 
 ## Long-Context Recovery
 
