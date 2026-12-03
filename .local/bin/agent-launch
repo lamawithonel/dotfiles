@@ -1347,6 +1347,21 @@ _restore_wanted() {
 	fi
 }
 
+# The chief-of-staff's system-prompt addition, as flags for the end of its
+# recorded line.  Read at print time, so an edit of the file needs no new
+# manifest.  `--system-prompt-snapshot off` makes a resumed session rebuild its
+# prompt: without it Claude Code reuses the recorded prompt until the next
+# compaction.  Prints nothing when the file is missing.  A flag the line
+# already has is not repeated.
+_cos_prompt_flags() {
+	local _line="$1" _file="${AMEND_DIR}/chief-of-staff.md"
+	[ -f "${_file}" ] || return 0
+	[[ "${_line}" == *--append-system-prompt-file* ]] \
+		|| printf ' --append-system-prompt-file %s' "$(_quote "${_file}")"
+	[[ "${_line}" == *--system-prompt-snapshot* ]] \
+		|| printf ' --system-prompt-snapshot off'
+}
+
 # Decide the rows that need no handoff file.  Return 0 when decided.
 _restore_decide_early() {
 	local _i="$1"
@@ -1359,6 +1374,7 @@ _restore_decide_early() {
 	elif [ "${_rcls[_i]}" = chief-of-staff ] || [ "${_rcls[_i]}" = standalone ]; then
 		_restore_set "${_i}" operator
 		_rline[_i]="${_rlaunch[_i]}"
+		[ "${_rcls[_i]}" != chief-of-staff ] || _rline[_i]+="$(_cos_prompt_flags "${_rlaunch[_i]}")"
 	else
 		return 1
 	fi

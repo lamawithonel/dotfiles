@@ -716,3 +716,66 @@ _not_has() { ! grep -qE -- "$1" "${STUB_LOG}"; }
 	run "${AL}" coordinator alpha-new --in-pane wA:t9-p --model opus --effort high
 	[ "$status" -eq 2 ]
 }
+
+# --- chief-of-staff: the system-prompt addition rides on its printed line -----------
+
+# _cos_row: add the chief-of-staff row, which restore prints for the operator.
+_cos_row() {
+	local _launch="${1:-env -C ${P}/a claude --resume id-cos --name chief-of-staff --model claude-opus-5-5}"
+	jq --arg l "${_launch}" --arg c "${P}/a" \
+		'.rows += [{"workspace":"solo","workspace_id":"old4","active_tab":false,"position":2,"tab_id":"o:12","tab_label":"chief-of-staff","session":"chief-of-staff","session_id":"id-cos","cwd":$c,"cls":"chief-of-staff","launch":$l}]' \
+		"${T}/manifest.json" > "${T}/manifest.new"
+	mv "${T}/manifest.new" "${T}/manifest.json"
+}
+
+@test "the chief-of-staff line gains the amendment file and a live prompt when the file exists" {
+	printf 'ROUTE FIRST\n' > "${T}/amend/chief-of-staff.md"
+	_cos_row
+	_restore --plan
+	[ "${status}" -eq 0 ]
+	[[ "${output}" == *"chief-of-staff (tab"*"claude --resume id-cos --name chief-of-staff --model claude-opus-5-5 --append-system-prompt-file ${T}/amend/chief-of-staff.md --system-prompt-snapshot off"* ]]
+}
+
+@test "the chief-of-staff line is unchanged when the amendment file is missing" {
+	_cos_row
+	_restore --plan
+	[ "${status}" -eq 0 ]
+	[[ "${output}" == *"--model claude-opus-5-5"$'\n'* ]]
+	[[ "${output}" != *append-system-prompt-file* ]]
+	[[ "${output}" != *system-prompt-snapshot* ]]
+}
+
+@test "the chief-of-staff line keeps one amendment flag when the record already has it" {
+	printf 'ROUTE FIRST\n' > "${T}/amend/chief-of-staff.md"
+	_cos_row "env -C ${P}/a claude --resume id-cos --name chief-of-staff --append-system-prompt-file ${T}/amend/chief-of-staff.md --system-prompt-snapshot off"
+	_restore --plan
+	[ "$(grep -o -- '--append-system-prompt-file' <<< "${output}" | wc -l)" -eq 1 ]
+	[ "$(grep -o -- '--system-prompt-snapshot' <<< "${output}" | wc -l)" -eq 1 ]
+}
+
+@test "the chief-of-staff line quotes an amendment path that has a space" {
+	mkdir -p "${T}/amend dir"
+	printf 'ROUTE FIRST\n' > "${T}/amend dir/chief-of-staff.md"
+	AGENT_LAUNCH_AMEND_DIR="${T}/amend dir"
+	export AGENT_LAUNCH_AMEND_DIR
+	_cos_row
+	_restore --plan
+	[[ "${output}" == *"--append-system-prompt-file '${T}/amend dir/chief-of-staff.md'"* ]]
+}
+
+@test "a standalone line gets no amendment flag, even when the chief-of-staff file exists" {
+	printf 'ROUTE FIRST\n' > "${T}/amend/chief-of-staff.md"
+	_cos_row
+	_restore --plan
+	local _solo
+	_solo="$(grep 'solo-58 (tab' <<< "${output}")"
+	[[ "${_solo}" == *"claude --resume id-s5 --name solo-58 --model claude-opus-5-5" ]]
+}
+
+@test "execute prints the chief-of-staff line with the flag and launches nothing for it" {
+	printf 'ROUTE FIRST\n' > "${T}/amend/chief-of-staff.md"
+	_cos_row
+	_restore --execute
+	[[ "${output}" == *"--name chief-of-staff --model claude-opus-5-5 --append-system-prompt-file ${T}/amend/chief-of-staff.md --system-prompt-snapshot off"* ]]
+	_not_has 'id-cos'
+}
