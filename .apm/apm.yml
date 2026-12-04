@@ -11,6 +11,7 @@ dependencies:
     - mattpocock/skills/skills/productivity/grilling#5863806dd4e15c63174bee4e7515a4256792ecfa
     - mattpocock/skills/skills/productivity/teach#5863806dd4e15c63174bee4e7515a4256792ecfa
     - mattpocock/skills/skills/productivity/writing-for-agents#b0618bc436ad893b3c5e84e55fba86586d34a404
+    - microsoft/playwright-cli/skills/playwright-cli#b85c7a736bb473bf55b584e54a09ffa698d6d871
     - modular/skills/mojo-python-interop#b9b3a8e8670029b90b4842b8ab5a7d5f494108af
     - modular/skills/mojo-syntax#b9b3a8e8670029b90b4842b8ab5a7d5f494108af
     # Reverse Engineer Anything.  Keep this tag and `npm:rea-agents` in
@@ -27,7 +28,7 @@ dependencies:
     - OpenRouterTeam/skills/skills/openrouter-tts#a110aad6072364da5e8017efc7a7873262164b11
     - OpenRouterTeam/skills/skills/openrouter-images#a110aad6072364da5e8017efc7a7873262164b11
     - OpenRouterTeam/skills/skills/openrouter-video#a110aad6072364da5e8017efc7a7873262164b11
-    - shadcn/improve#cac56e1ebd3c279aa9153616cfeac7b174ab90f9
+    - shadcn/improve/skills/improve#cac56e1ebd3c279aa9153616cfeac7b174ab90f9
   mcp:
     # Write each secret as ${VAR:-}.  apm resolves a plain ${VAR} to its
     # value at install time and writes that value into the harness config;
