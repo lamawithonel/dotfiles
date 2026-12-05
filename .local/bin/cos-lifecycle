@@ -10,6 +10,8 @@ Subcommands:
                       session into that pane (the tab stays open).  --model
                       and --effort fill a value the record lacks.
   start --name NAME   Start a session through agent-launch (capacity gates).
+  launch-override S   Append a launch line for session S to restart/
+                      launch-overrides.jsonl; a manifest rebuild uses it.
   digest              Write the daily digest of at most 5 blocking items.
 
 Every start, stop, restart, and notice appends one JSON line to
@@ -413,13 +415,51 @@ def log(
     )
 
 
-def prior_rows() -> dict[str, dict[str, Any]]:
-    """Class and launch lines from the 2026-11-26 restart record, by name."""
-    path = state_dir() / "restart" / "manifest-2026-11-26.json"
+def overrides_file() -> Path:
+    """Append-only record of changed launch lines."""
+    return state_dir() / "restart" / "launch-overrides.jsonl"
+
+
+def launch_overrides() -> dict[str, str]:
+    """The latest launch line per session from launch-overrides.jsonl.
+
+    Fails closed: a malformed row, or one whose ruling file is gone, stops
+    the manifest build rather than falling back to an older launch line.
+    """
+    path = overrides_file()
     if not path.exists():
         return {}
-    data = json.loads(path.read_text(encoding="utf-8"))
-    return {r["session"]: r for r in data.get("rows", []) if "session" in r}
+    out: dict[str, str] = {}
+    for num, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        where = f"{path} line {num}"
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError as err:
+            raise ToolError(f"{where}: not JSON: {err}") from err
+        if not isinstance(row, dict):
+            raise ToolError(f"{where}: not a JSON object")
+        for key in ("session", "launch", "date", "ruling"):
+            if not isinstance(row.get(key), str) or not row[key]:
+                raise ToolError(f"{where}: missing or empty {key!r}")
+        if not Path(row["ruling"]).is_file():
+            raise ToolError(f"{where}: ruling file {row['ruling']} does not exist")
+        out[row["session"]] = row["launch"]
+    return out
+
+
+def prior_rows() -> dict[str, dict[str, Any]]:
+    """Class and launch lines from the 2026-11-26 restart record, by name,
+    with the latest launch override for each session applied."""
+    path = state_dir() / "restart" / "manifest-2026-11-26.json"
+    rows: dict[str, dict[str, Any]] = {}
+    if path.exists():
+        data = json.loads(path.read_text(encoding="utf-8"))
+        rows = {r["session"]: r for r in data.get("rows", []) if "session" in r}
+    for name, launch in launch_overrides().items():
+        rows[name] = {**rows.get(name, {"session": name}), "launch": launch}
+    return rows
 
 
 def infer_class(name: str, prior: Mapping[str, Any] | None) -> str:
@@ -2218,6 +2258,28 @@ def cmd_digest(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_launch_override(args: argparse.Namespace) -> int:
+    """Append one launch-line override; rows are never edited."""
+    ruling = Path(args.ruling)
+    if not ruling.is_file():
+        raise ToolError(f"ruling file {ruling} does not exist")
+    if not args.launch.strip():
+        raise UsageError("--launch must not be empty")
+    row = {
+        "session": args.session,
+        "launch": args.launch,
+        "date": time.strftime("%Y-%m-%d", time.gmtime(now())),
+        "ruling": str(ruling.resolve()),
+    }
+    path = overrides_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        fh.write(json.dumps(row, separators=(",", ":")) + "\n")
+    print(f"appended {path}")
+    return 0
+
+
 def add_stop_flags(p: argparse.ArgumentParser) -> None:
     """Flags shared by notice, stop, and restart."""
     p.add_argument("name")
@@ -2255,6 +2317,11 @@ def parser() -> argparse.ArgumentParser:
     st.add_argument("--on-demand", action="store_true")
     st.add_argument("launch_args", nargs=argparse.REMAINDER)
     st.set_defaults(fn=cmd_start)
+    lo = sub.add_parser("launch-override")
+    lo.add_argument("session")
+    lo.add_argument("--launch", required=True, metavar="LINE")
+    lo.add_argument("--ruling", required=True, metavar="PATH")
+    lo.set_defaults(fn=cmd_launch_override)
     dg = sub.add_parser("digest")
     dg.add_argument("--write", action="store_true")
     dg.set_defaults(fn=cmd_digest)

@@ -2444,3 +2444,139 @@ def test_pi_restart_refuses_to_record_a_narrow_or_cut_footer(
     res = pi_restart(renv)
     assert res.returncode == 3
     assert "/quit" not in stub_log(renv)
+
+
+# --- launch overrides -------------------------------------------------------
+
+OLD_LAUNCH = "agent-launch --model opus --effort high --name a-executive"
+NEW_LAUNCH = "agent-launch --model fable --effort xhigh --name a-executive"
+
+
+def seed_prior(env: dict[str, str], name: str, launch: str) -> None:
+    path = Path(env["COS_STATE_DIR"]) / "restart" / "manifest-2026-11-26.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps({"rows": [{"session": name, "cls": "executive", "launch": launch}]})
+    )
+
+
+def overrides_path(env: dict[str, str]) -> Path:
+    return Path(env["COS_STATE_DIR"]) / "restart" / "launch-overrides.jsonl"
+
+
+def seed_override(env: dict[str, str], ruling: Path | str, launch: str) -> None:
+    path = overrides_path(env)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    row = {
+        "session": "a-executive",
+        "launch": launch,
+        "date": "2026-12-04",
+        "ruling": str(ruling),
+    }
+    with path.open("a") as fh:
+        fh.write(json.dumps(row) + "\n")
+
+
+def manifest_row(env: dict[str, str], name: str) -> dict:
+    data = json.loads((Path(env["COS_STATE_DIR"]) / "manifest-live.json").read_text())
+    return {r["session"]: r for r in data["sessions"]}[name]
+
+
+@pytest.fixture
+def ruling(tmp_path: Path) -> Path:
+    path = tmp_path / "ruling.pact"
+    path.write_text("<ruling/>")
+    return path
+
+
+def test_without_an_overrides_file_the_prior_launch_stands(env: dict[str, str]) -> None:
+    seed_prior(env, "a-executive", OLD_LAUNCH)
+    assert run(env, "manifest").returncode == 0
+    row = manifest_row(env, "a-executive")
+    assert row["launch"] == OLD_LAUNCH
+    assert row["model"] == "opus"
+
+
+def test_an_override_wins_over_the_prior_launch(
+    env: dict[str, str], ruling: Path
+) -> None:
+    seed_prior(env, "a-executive", OLD_LAUNCH)
+    seed_override(env, ruling, NEW_LAUNCH)
+    assert run(env, "manifest").returncode == 0
+    row = manifest_row(env, "a-executive")
+    assert row["launch"] == NEW_LAUNCH
+    assert (row["model"], row["effort"]) == ("fable", "xhigh")
+    assert row["cls"] == "executive"
+
+
+def test_the_latest_override_for_a_session_wins(
+    env: dict[str, str], ruling: Path
+) -> None:
+    seed_prior(env, "a-executive", OLD_LAUNCH)
+    seed_override(env, ruling, NEW_LAUNCH)
+    seed_override(env, ruling, OLD_LAUNCH.replace("opus", "sonnet"))
+    assert run(env, "manifest").returncode == 0
+    assert manifest_row(env, "a-executive")["model"] == "sonnet"
+
+
+def test_an_override_with_a_missing_ruling_fails_closed(
+    env: dict[str, str], tmp_path: Path
+) -> None:
+    seed_prior(env, "a-executive", OLD_LAUNCH)
+    seed_override(env, tmp_path / "gone.pact", NEW_LAUNCH)
+    result = run(env, "manifest")
+    assert result.returncode == 4
+    assert "gone.pact" in result.stderr
+    assert not (Path(env["COS_STATE_DIR"]) / "manifest-live.json").exists()
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "not json",
+        '["a", "list"]',
+        '{"session": "a-executive", "launch": "x", "date": "d"}',
+        '{"session": "a-executive", "launch": "", "date": "d", "ruling": "/x"}',
+    ],
+)
+def test_a_malformed_override_row_fails_closed(env: dict[str, str], line: str) -> None:
+    seed_prior(env, "a-executive", OLD_LAUNCH)
+    path = overrides_path(env)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(line + "\n")
+    result = run(env, "manifest")
+    assert result.returncode == 4
+    assert "launch-overrides.jsonl" in result.stderr
+
+
+def test_launch_override_appends_a_row_and_the_next_manifest_uses_it(
+    env: dict[str, str], ruling: Path
+) -> None:
+    seed_prior(env, "a-executive", OLD_LAUNCH)
+    done = run(
+        env, "launch-override", "a-executive", "--launch", NEW_LAUNCH,
+        "--ruling", str(ruling),
+    )  # fmt: skip
+    assert done.returncode == 0
+    rows = [json.loads(x) for x in overrides_path(env).read_text().splitlines()]
+    assert rows == [
+        {
+            "session": "a-executive",
+            "launch": NEW_LAUNCH,
+            "date": "2027-01-15",
+            "ruling": str(ruling),
+        }
+    ]
+    run(env, "manifest")
+    assert manifest_row(env, "a-executive")["model"] == "fable"
+
+
+def test_launch_override_refuses_a_missing_ruling_and_writes_nothing(
+    env: dict[str, str], tmp_path: Path
+) -> None:
+    done = run(
+        env, "launch-override", "a-executive", "--launch", NEW_LAUNCH,
+        "--ruling", str(tmp_path / "gone.pact"),
+    )  # fmt: skip
+    assert done.returncode == 4
+    assert not overrides_path(env).exists()
