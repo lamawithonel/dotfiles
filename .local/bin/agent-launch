@@ -710,12 +710,42 @@ _claude_deny() {
 	done
 }
 
+# The me-os life folders that user settings deny every session (denyRead in
+# ~/.config/agents/claude/portable.local.json).  Print the folders a session
+# may read again, one per line: life-executive reads all three, the career
+# coordinators read career, and life-money reads money.  decisions is the
+# executive's alone.  Any other session prints nothing and stays denied.
+_life_folders() {
+	case "${_class}:${_domain}" in
+		executive:life) printf '%s\n' career money life/decisions ;;
+		coordinator:life-career | coordinator:life-applications | coordinator:life-resume) echo career ;;
+		coordinator:life-money) echo money ;;
+		coordinator:life-tools) echo life/decisions ;;
+		*) return 0 ;;
+	esac
+}
+
+# A per-session --settings that lifts the denial for those folders.  Lists
+# merge across settings scopes, and an allowRead entry re-opens the same path
+# that denyRead covers.  Print nothing when the session owns no folder.
+_life_settings() {
+	local _f _paths=()
+	while IFS= read -r _f; do
+		[ -z "${_f}" ] || _paths+=("${HOME}/me-os/local/${_f}")
+	done < <(_life_folders)
+	[ "${#_paths[@]}" -gt 0 ] || return 0
+	printf '%s\n' "${_paths[@]}" | jq -R . | jq -sc '{sandbox: {filesystem: {allowRead: .}}}'
+}
+
 _build_claude() {
+	local _ls
 	_cmd=("${CLAUDE_BIN}")
 	[ "${_class}" = standalone ] || _cmd+=(--append-system-prompt-file "${_prompt_file}")
 	_cmd+=(--model "${_model}")
 	[ -z "${_effort}" ] || _cmd+=(--effort "$(_claude_effort)")
 	_cmd+=(--name "${_session}")
+	_ls="$(_life_settings)" || _die 'cannot build the life folder settings' "${EX_INPUT}"
+	[ -z "${_ls}" ] || _cmd+=(--settings "${_ls}")
 	if [ "${_class}" = consultant ]; then
 		_claude_deny
 		_cmd+=(--no-chrome --tools "${CLAUDE_TOOLS}" --strict-mcp-config --mcp-config "${_mcp_file}"
