@@ -36,10 +36,19 @@ _allow() {
 	jq -r '.sandbox.filesystem.allowRead[]' <<< "$json"
 }
 
+# _none CLASS DOMAIN: the launch re-opens nothing (no allowRead, no allowWrite).
 _none() {
 	run "${AL}" "$1" "$2" --model sonnet --effort medium --dry-run
 	[ "$status" -eq 0 ]
-	[[ "$output" != *--settings* ]]
+	[[ "$output" != *allowRead* ]]
+	[[ "$output" != *allowWrite* ]]
+}
+
+# _json CLASS DOMAIN: the --settings JSON of a dry run.
+_json() {
+	run "${AL}" "$1" "$2" --model sonnet --effort medium --dry-run
+	[ "$status" -eq 0 ]
+	grep '^command: ' <<< "$output" | grep -o -- "--settings '[^']*'" | sed "s/^--settings '//; s/'\$//"
 }
 
 M="${BATS_TEST_TMPDIR}/home/me-os/local"
@@ -80,6 +89,56 @@ M="${BATS_TEST_TMPDIR}/home/me-os/local"
 	_none consultant life
 	_none coordinator life
 	_none executive life-money
+}
+
+@test "owned folders are also writable: allowWrite equals allowRead" {
+	run _json executive life
+	[ "$status" -eq 0 ]
+	jq -e '.sandbox.filesystem | (.allowWrite == .allowRead) and (.allowWrite | length == 3)' <<< "$output"
+	run _json coordinator life-money
+	jq -e '.sandbox.filesystem | (.allowWrite == .allowRead) and (.allowWrite | length == 1)' <<< "$output"
+}
+
+@test "a session that owns nothing gets no allowWrite, so its Bash write is never re-bound" {
+	run _json coordinator homelab
+	jq -e 'has("sandbox") | not' <<< "$output"
+	run _json coordinator life-demo
+	jq -e 'has("sandbox") | not' <<< "$output"
+}
+
+@test "the owner denies no folder to the file tools" {
+	run _json executive life
+	jq -e 'has("permissions") | not' <<< "$output"
+}
+
+@test "an unrelated coordinator denies all three folders to Read and Edit" {
+	run _json coordinator homelab
+	[ "$status" -eq 0 ]
+	for f in career money life/decisions; do
+		jq -e --arg r "Read(/${HOME}/me-os/local/${f}/**)" '.permissions.deny | index($r)' <<< "$output"
+		jq -e --arg r "Edit(/${HOME}/me-os/local/${f}/**)" '.permissions.deny | index($r)' <<< "$output"
+	done
+	jq -e '.permissions.deny | length == 6' <<< "$output"
+}
+
+@test "the money coordinator denies career and decisions, not money" {
+	run _json coordinator life-money
+	jq -e '.permissions.deny | length == 4' <<< "$output"
+	run jq -r '.permissions.deny[]' <<< "$output"
+	[[ "$output" != *local/money* ]]
+}
+
+@test "standalone, consultant, and other executives deny all three too" {
+	run _json executive homelab
+	jq -e '.permissions.deny | length == 6' <<< "$output"
+	run _json consultant life
+	jq -e '.permissions.deny | length == 6' <<< "$output"
+}
+
+@test "the deny rules use the // absolute form and the file-tool Read and Edit tools" {
+	run _json coordinator homelab
+	[[ "$output" == *'Read(//'* ]]
+	[[ "$output" != *'Read(~'* ]]
 }
 
 @test "a pi launch carries no --settings" {

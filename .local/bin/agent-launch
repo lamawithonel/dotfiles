@@ -712,9 +712,9 @@ _claude_deny() {
 
 # The me-os life folders that user settings deny every session (denyRead in
 # ~/.config/agents/claude/portable.local.json).  Print the folders a session
-# may read again, one per line: life-executive reads all three, the career
-# coordinators read career, and life-money reads money.  decisions is the
-# executive's alone.  Any other session prints nothing and stays denied.
+# owns, one per line: life-executive owns all three, the career coordinators
+# own career, life-money owns money, and life-tools owns decisions.  Any other
+# session prints nothing and owns none.
 _life_folders() {
 	case "${_class}:${_domain}" in
 		executive:life) printf '%s\n' career money life/decisions ;;
@@ -725,16 +725,35 @@ _life_folders() {
 	esac
 }
 
-# A per-session --settings that lifts the denial for those folders.  Lists
-# merge across settings scopes, and an allowRead entry re-opens the same path
-# that denyRead covers.  Print nothing when the session owns no folder.
+# A per-session --settings for every Claude launch.  Owned folders: allowRead
+# re-opens the denyRead of user settings and allowWrite re-binds them writable
+# (an allowRead bind alone is read-only).  Folders the session does not own:
+# a Read and an Edit deny rule, because denyRead stops Bash only and the file
+# tools follow permission rules, where a deny from any scope beats an allow, so
+# user settings cannot carry that deny and re-open it for one session.
 _life_settings() {
-	local _f _paths=()
+	local _f _own=() _no=()
 	while IFS= read -r _f; do
-		[ -z "${_f}" ] || _paths+=("${HOME}/me-os/local/${_f}")
+		[ -z "${_f}" ] || _own+=("${HOME}/me-os/local/${_f}")
 	done < <(_life_folders)
-	[ "${#_paths[@]}" -gt 0 ] || return 0
-	printf '%s\n' "${_paths[@]}" | jq -R . | jq -sc '{sandbox: {filesystem: {allowRead: .}}}'
+	for _f in career money life/decisions; do
+		_f="${HOME}/me-os/local/${_f}"
+		[[ " ${_own[*]+"${_own[*]}"} " == *" ${_f} "* ]] || _no+=("${_f}")
+	done
+	jq -nc --argjson own "$(_json_list "${_own[@]+"${_own[@]}"}")" \
+		--argjson no "$(_json_list "${_no[@]+"${_no[@]}"}")" '
+		(if ($no | length) > 0
+			then {permissions: {deny: [$no[] | ("Read(/" + . + "/**)", "Edit(/" + . + "/**)")]}}
+			else {} end)
+		+ (if ($own | length) > 0
+			then {sandbox: {filesystem: {allowRead: $own, allowWrite: $own}}}
+			else {} end)'
+}
+
+# Print the arguments as a JSON array of strings (an empty list for none).
+_json_list() {
+	[ "$#" -gt 0 ] || { echo '[]'; return 0; }
+	printf '%s\n' "$@" | jq -R . | jq -sc .
 }
 
 _build_claude() {
@@ -745,7 +764,7 @@ _build_claude() {
 	[ -z "${_effort}" ] || _cmd+=(--effort "$(_claude_effort)")
 	_cmd+=(--name "${_session}")
 	_ls="$(_life_settings)" || _die 'cannot build the life folder settings' "${EX_INPUT}"
-	[ -z "${_ls}" ] || _cmd+=(--settings "${_ls}")
+	_cmd+=(--settings "${_ls}")
 	if [ "${_class}" = consultant ]; then
 		_claude_deny
 		_cmd+=(--no-chrome --tools "${CLAUDE_TOOLS}" --strict-mcp-config --mcp-config "${_mcp_file}"
